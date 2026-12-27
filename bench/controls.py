@@ -21,7 +21,7 @@ SHORT={"push button":"button","toggle button":"toggle","check box":"checkbox","r
 MAX=150          # controls shown, as in Freefall
 class Listing:
     def __init__(s,text,at): s.text,s.at=text,at       # at: ID+number or cell address -> ((x,y) on the screen, name)
-def fix(items,apps,mouse=False):
+def fix(items,apps,mouse=False,hand=False):
     """Until its first click LibreOffice reports toolbars, sheet tabs and cells too high by the height of its menu bar; then they are right.
     The sign: toolbar buttons that overlap the menu bar. Its side panel is always right. The menu bar is in the tree twice; the upper one is real."""
     if not any("soffice" in (a[0] or "") for a in apps): return items
@@ -33,7 +33,8 @@ def fix(items,apps,mouse=False):
     for x in items:
         if x["role"]=="menu" and top[x["name"]] is not x and not (mouse and x["box"][2]-x["box"][0]>30+top[x["name"]]["box"][2]-top[x["name"]]["box"][0]): continue          # a menu inside an open menu may have the name of one in the bar
         l,t,r,b=x["box"]
-        if high and x["role"]!="menu" and (x["role"] in ("cell","page tab","box") or t<90) and not (mouse and "menu" in x["role"]): t+=mb; b+=mb
+        if high and x["role"]!="menu" and (x["role"] in ("cell","page tab","box") or t<90) and not (mouse and "menu" in x["role"]) and not (hand and x.get("pop")) or high and hand and x["role"]=="slide": t+=mb; b+=mb
+        if x["role"]=="input box": r=l+(r-l)*.5          # the text is on the left, an arrow on the right
         out.append({**x,"box":[l,t,r,b]})
     return out
 def judge(items,W,H,cut=False):
@@ -117,6 +118,11 @@ def changes(a,b,most=12,new=False):
     for y in db:                                     # also when the first part is on a page that is out of view
         x=next((x for x in old if y["text"] and y["text"] not in old and len(x)>len(y["text"]) and x.endswith(y["text"])),None)
         if x and not any(p["text"].endswith(x) for p in db): out.append(f'paragraph "{short(x)}" was cut in two: "{short(x[:-len(y["text"])])}" and "{short(y["text"])}"')
+    if a.get("web") and b.get("web"):               # words that came or went on a web page
+        P,Q=(collections.Counter(t for t,_ in r["web"]) for r in (a,b)); own={x["name"] for r in (a,b) for x in r["items"]}
+        for w,p,q in (("text appeared",Q,P),("text gone",P,Q)):
+            n=[t for t in p if p[t]>q[t] and t not in own]
+            if n: out.append(f"{w}: "+", ".join(f'"{short(t,90)}"' for t in n[:8])+(f" and {len(n)-8} more" if len(n)>8 else ""))
     A,B=({} ,{})
     for r,D in ((a,A),(b,B)):
         for x in r["items"]:
@@ -157,11 +163,12 @@ class Controls:
     DIRECT=True      # use such an app through its own actions instead of falling back to the enlarged screen
     def __init__(s,d): s.d=d; s.how=None; s.first=s.last=s.now=None; s.p=None; s.ms=0; s.why=None; s.until=0
     def ask(s,q,wait=3):
-        if not s.p or s.p.poll() is not None: s.p=subprocess.Popen(["/usr/bin/python3",str(Path(__file__).parent/"ax_reader.py")],env={**s.d.env,**({"AX_NEW":"2" if s.MOUSE else "1"} if s.NEW else {})},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+        if not s.p or s.p.poll() is not None: s.p=subprocess.Popen(["/usr/bin/python3",str(Path(__file__).parent/"ax_reader.py")],env={**s.d.env,**({"AX_NEW":"3" if s.HAND else "2" if s.MOUSE else "1"} if s.NEW else {})},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         s.p.stdin.write(q+"\n"); s.p.stdin.flush()
         if not select.select([s.p.stdout],[],[],wait)[0]: s.close(); return None
         return json.loads(s.p.stdout.readline())
     NEW=False        # the general improvements of mode autocheck2
+    HAND=False       # mode autocheck4: right places in dialogs and open lists, slides, the words of a web page and what is further down
     MOUSE=False      # mode autocheck3: right click, adding to a selection, dragging, the wheel
     pages=None; cells=None; grid=None; was={}; end=0; did=""; wrote=""; seen=None; idle=False; mute=False
     def raw(s):
@@ -241,7 +248,7 @@ class Controls:
     def read(s):
         t=time.time(); s.ms=0; s.now=None
         if t<s.until: return None
-        r=s.raw() or {"items":[],"apps":[],"cut":True}; s.now=r if r["items"] and not r.get("cut") else None; items=fix(r["items"]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
+        r=s.raw() or {"items":[],"apps":[],"cut":True}; s.now=r if r["items"] and not r.get("cut") else None; items=fix(r["items"]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE,s.HAND); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
         if s.MOUSE:              # whether such an item is selected is known; that it also has the keyboard would only hide it
             for x in items: x["foc"]=x.get("foc") and x["role"] not in("cell","list item")
         if s.why=="many controls at one position" and s.DIRECT and (x:=direct(items)): s.how="direct"; return s.said(write(x,s.d.W,s.d.H),r)
@@ -252,6 +259,7 @@ class Controls:
         return s.said(write(items,s.d.W,s.d.H,r.get("doc",()) if s.PARAS else (),r.get("more",{}) if s.NEW else None),r)
     def said(s,L,r):
         if s.NEW and (r.get("more") or {}).get("title"): L.text=f"Window: {r['more']['title']}\n"+L.text
+        if s.HAND and r.get("low"): L.text+="\n\nFurther down this page, not on the screen yet (scroll down to reach it): "+", ".join(f'{SHORT.get(a,a)} "{b}"' for a,b in r["low"])
         if s.NEW and r.get("say"): L.text="A dialog is open. It says: "+" / ".join(r["say"])+"\n\n"+L.text
         return L
     def still(s,quiet=.45,most=3):
@@ -301,6 +309,7 @@ class Controls:
         else: return ""
         if s.NEW:
             i=next((x for x in n["items"] if x["sel"] and x["name"] and "cell" not in x and f'"{x["name"]}"' in s.did),None)
+            if s.HAND and i and i["role"] in("push button","button","toggle button","link","check box"): i=None          # a button can have the keyboard; that does not mean it is done
             if not c and i and s.did.startswith("clicked"): t=f'"{short(i["name"])}" is selected already; clicking it again does nothing. Act on it now, with a key or a menu.'
             if done and s.wrote and s.grid and not any(s.wrote in v for v in s.grid[1].values()) and not any(s.wrote in (x.get("text") or "") for x in n["items"]): t=f'What you typed last, "{short(s.wrote)}", is in no cell yet: confirm it with k Enter.\n'+t
             if done and not [x for x in c if not x.startswith(("selected","the selected","only"))]: t=t.replace("All changes since the start:","Only the selection has changed since the start; the content is as it was:")

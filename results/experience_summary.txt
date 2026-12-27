@@ -1,0 +1,17 @@
+errors []
+without 36 right 26 damaged 2 calls 10.5 tokens per task 24206 per right 33516 median s 8.9 load 57
+with experience 36 right 32 damaged 4 calls 6.5 tokens per task 15410 per right 17336 median s 4.1 load 56
+only with 9 only without 3
+('calc3', 'mark') without 3 with 3
+('calc3', 'freeze') without 1 with 3
+('writer3', 'link') without 3 with 1
+('writer3', 'comment') without 3 with 3
+('impress3', 'twin') without 0 with 2
+('impress3', 'back') without 1 with 2
+('settings3', 'folder') without 3 with 3
+('files3', 'restore') without 3 with 3
+('files3', 'unzip') without 3 with 3
+('writer3', 'size') without 1 with 3
+('settings3', 'zoom') without 3 with 3
+('settings3', 'popup') without 2 with 3
+383 s

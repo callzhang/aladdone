@@ -9,6 +9,7 @@ auto   skip; the harness picks per screen: 960x540 plus the app's list of contro
        autocheck2: as autocheck, with the general improvements: a command that cannot be carried out stops the rest of the reply and the model is told why; typed text is
        checked and typed again if letters came out of order; cells off the screen can be reached; commands o (open) and s (select); the words of a dialog are read; w only means finished;
        autocheck3: as autocheck2, with the rest of the mouse: r (right click), a (ctrl+click), d (drag), scroll; buttons stay down for a moment; places of menu items put right;
+       autocheck4: as autocheck3, with the faults found by comparing with OSWorld's agent put right: places in dialogs and open lists, the list before the picture, all steps so far, what is further down a page;
        autocheck-nopar: as autocheck, but without the paragraphs of a text document in the list;
        autocheck: after each step the model is also told what really changed; else the screen enlarged as in up"""
 import argparse, base64, io, json, os, random, re, threading, time, urllib.request
@@ -77,18 +78,20 @@ class Quiet:
         return any(n>1 for t,n in s.t if a-.05<=t<=b+.05)
 class DeltaLoop(micro.Loop):
     prev=None; force=True; seen=-1; NONCE=0; shown=[]; beats=0; history=None; until=float("inf"); zoom=None; looks=0; outs=0; ctl=None; reader=None; log=None; PACE=0; used=(); chain=False; last=None; reps=0; did=False; fin=False; opened=""; same=0; note=""; skipped=None; report=""; reports=()
-    NEW=property(lambda s:s.mode in("autocheck2","autocheck3")); MOUSE=property(lambda s:s.mode=="autocheck3")
+    NEW=property(lambda s:s.mode in("autocheck2","autocheck3","autocheck4")); MOUSE=property(lambda s:s.mode in("autocheck3","autocheck4")); HAND=property(lambda s:s.mode=="autocheck4"); came=None; extra=""
     def rules(s):
         if s.NEW: return (LIVE2.replace("t TEXT ",(PICK3 if s.MOUSE else PICK2)+"\nt TEXT ") if s.ctl else LIVE2.replace("t TEXT ",BARE+"\nt TEXT ") if s.MOUSE else LIVE2)+"\nReply with command lines only, never with sentences."
         return LIVE.replace("w          nothing",LOOK[s.mode]+"\nw          nothing")+WHEN[s.mode] if s.mode in LOOK else LIVE.replace("t TEXT ",PICK+"\nt TEXT ")+"\nReply with command lines only, never with sentences." if s.ctl else LIVE+("\nReply with command lines only, never with sentences." if s.history is not None else "")
     def ask(s,im,note,q=75):
         crop=bool(note)
         b=io.BytesIO(); im.save(b,"JPEG",quality=q); v=s.ver; c=[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+base64.b64encode(b.getvalue()).decode()}}]
-        if s.history: note=(note+"\n" if note else "")+"You already did, oldest first: "+"; ".join(s.history[-6:])+". Do not repeat a step that worked; continue with the next one, or emit w if the task is finished."
+        if s.HAND and s.history: note=(note+"\n" if note else "")+"All your steps so far, oldest first, and what came of them:\n"+"\n".join(f"{i+1}. {h}"+(f" -> {(s.came or {})[i]}" if i in (s.came or {}) else "") for i,h in list(enumerate(s.history))[-40:])+"\nDo not repeat a step that worked; continue with the next one, or emit w if the task is finished."
+        elif s.history: note=(note+"\n" if note else "")+"You already did, oldest first: "+"; ".join(s.history[-6:])+". Do not repeat a step that worked; continue with the next one, or emit w if the task is finished."
         if s.ctl and s.report: note=s.report+("\n\n"+note if note else "")
-        if s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
+        if s.ctl and s.HAND: c.insert(0,{"type":"text","text":s.ctl.text})          # after the picture the list spoils the coordinates the model gives
+        elif s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
         if note: c.append({"type":"text","text":note})
-        body={"model":"qwen3.8-27b","stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":200,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task},{"role":"user","content":c}]}
+        body={"model":"qwen3.8-27b","stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":200,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task+s.extra},{"role":"user","content":c}]}
         t=time.perf_counter(); first=u=base=None
         with H.stream("POST",URL,json=body) as r:
             if r.status_code!=200: raise RuntimeError(r.read()[:300])
@@ -107,14 +110,27 @@ class DeltaLoop(micro.Loop):
             if n!=last: last,q,moved=n,time.time(),True
             elif moved and time.time()-q>.1: break
             time.sleep(.02)
+    def enter(s,x,y):
+        """Go into a box of a toolbar with its old text selected. Mouse only: ctrl+a, or typing after a click that was not taken, would reach the document. True if the box shows it."""
+        see=lambda:s.d.grab().crop((int(x)-25,int(y)-14,int(x)+45,int(y)+14)).tobytes()
+        s.d.move(x,y+60); time.sleep(.15); n=see()          # not under the pointer, that alone changes how it looks
+        for _ in range(4):
+            for _ in range(3): s.d.click(x,y); time.sleep(.06)
+            s.d.move(x,y+60); time.sleep(.25)
+            if see()!=n: return True
+        return False
     def act(s,k,a,name=None):
         if s.PACE:
             if s.chain: s.pace()
             s.chain=True; s.before=s.d.grab().tobytes()
-        super().act(k,a); s.looks=s.outs=0; s.opened=(name or "") if k in "ca" else ""
+        box=s.HAND and (name or "").startswith('input box "'); s.looks=s.outs=0; None if box and k=="c" else super().act(k,a)
+        if box and k=="c":
+            s.acts+=1
+            if not s.enter(a[0]*s.d.W/1000,a[1]*s.d.H/1000): s.fail(f"The harness could not get into {name}; nothing was typed.")
+        s.opened=(name or "") if k in "ca" else ""
         if k=="t" and s.mode.startswith("autocheck") and s.reader:       # is the field right before anything is confirmed?
             s.pace(); s.chain=False; s.note=(s.reader.arrived(a) if s.NEW else s.reader.typed(a)) or ""
-            if "neither in the document" in s.note and s.history and s.history[-1]=="pressed ctrl+a": s.note=""          # it cannot be checked, but nothing old can be left either
+            if "neither in the document" in s.note and s.history and (s.history[-1]=="pressed ctrl+a" or s.HAND and s.history[-1].startswith('clicked input box "')): s.note=""          # it cannot be checked, but nothing old can be left either
             if s.note: s.skipped=[]
         if k=="a":               # no position: the app does it itself
             r=s.reader.use(a); s.used.append(r)
@@ -216,13 +232,16 @@ class DeltaLoop(micro.Loop):
             pic=im.crop(zoom).resize((round((r-l)*z),round((b-t)*z)),Image.LANCZOS); note=ZNOTE.format("area" if s.mode=="inspect" else "screen")
         elif place: note=NOTE
         elif s.mode.startswith("auto"):          # autopos: as auto, but never through the app's own actions
-            s.reader=s.reader or Controls(d); s.reader.DIRECT=s.mode!="autopos"; s.reader.PARAS=s.mode!="autocheck-nopar"; s.reader.NEW=s.NEW; s.reader.MOUSE=s.MOUSE; s.reader.idle=not s.history; s.reader.did=(s.history or [""])[-1]; s.reader.wrote=next((x[7:-1] for x in reversed(s.history or []) if x.startswith("typed ")),""); s.ctl=s.reader.read(); note=None
+            s.reader=s.reader or Controls(d); s.reader.DIRECT=s.mode!="autopos"; s.reader.PARAS=s.mode!="autocheck-nopar"; s.reader.NEW=s.NEW; s.reader.MOUSE=s.MOUSE; s.reader.HAND=s.HAND; s.reader.idle=not s.history; s.reader.did=(s.history or [""])[-1]; s.reader.wrote=next((x[7:-1] for x in reversed(s.history or []) if x.startswith("typed ")),""); s.ctl=s.reader.read(); note=None
             if s.NEW and s.same==3: s.ctl=None; note="Your last replies changed nothing. This is the same screen, enlarged and without the list of controls. Look at it anew and do something else."         # another view, as the same input gives the same reply
-            s.report=s.reader.check(s.did,s.fin if s.NEW else not s.did,s.task,s.note) if s.mode.startswith("autocheck") else ""; s.reports=[*s.reports,s.report]; pic=im.resize((960,540) if s.ctl else SIZE["up"],Image.BILINEAR if s.ctl else Image.LANCZOS)
+            s.report=s.reader.check(s.did,s.fin if s.NEW else not s.did,s.task,s.note) if s.mode.startswith("autocheck") else ""; s.reports=[*s.reports,s.report]
+            if s.HAND and s.did and s.history: s.came={**(s.came or {}),len(s.history)-1:short(next((l[2:] for l in s.report.splitlines() if l.startswith("- ")),"no change"),80)}
+            pic=im.resize((960,540) if s.ctl else SIZE["up"],Image.BILINEAR if s.ctl else Image.LANCZOS)
         else: pic,note=im.resize(SIZE.get(s.mode,(960,540)),Image.LANCZOS if SIZE.get(s.mode,(0,0))[0]>im.width else Image.BILINEAR),None
         pic.putpixel((0,0),(s.NONCE,s.NONCE//2,99)); W,Ht=pic.size; buf=buf0=""; acted=False      # nonce: no cached image from another run
         def line(l):
             nonlocal acted
+            if s.HAND: l=re.sub(r"^\s*([craod]|scroll)\s+X\s*(\d+)[ ,]+Y\s*(\d+)",r"\1 \2 \3",l)          # "c X 541 Y 461"
             if s.ver!=v or s.zoom: return
             if s.skipped is not None:
                 if l.strip() and l.strip()!="w": s.skipped.append(l.strip())

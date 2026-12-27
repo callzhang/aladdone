@@ -2,6 +2,47 @@
 
 Can a **local Qwen model** drive a desktop from a live screen, in the way of Skydive? This repository holds the control loop, the tests and all results. The model (`qwen3.8-27b`, 27B, on one RTX 5090) is used as it is; everything here is about the program around it.
 
+## The hand: lent to a conversation, faster with every repeat
+
+`hand/` turns the loop into something an existing conversation can borrow. The conversation keeps the background, the memory and the judgement; the hand gets one job (goal, data by name, what must not happen), does it on a private desktop and returns what it really saw.
+
+- **It says what it did, not what it thinks.** For every value the program checks whether it was in the form when the button was pressed, and for every expected text whether it is on the page. So a fault of the page and a mistake of the hand can be told apart. The model is never told what is expected.
+- **It learns.** A job done the same way twice is kept as a list of steps with names of controls and names of values, never the values and never coordinates. From then on the program repeats it without the model and checks every step. Where the page is different, the model takes over, and the new way is learned in turn. A way that fails twice is dropped.
+- **It asks before what cannot be undone**: buttons such as delete, send, submit or pay are pressed only if the job allows them by name. This goes by the words on the button (English and Chinese), so a button with only a picture is not recognised.
+
+**The same kind of job ten times in a row** (`results/repeat3.jsonl`): testing a practice office site (`hand/office.py`) by entering an order or an expense. Data differ every time; 4 of 10 times the site has a planted fault; after the sixth time it is redesigned (other labels, another order of the fields). 80 jobs with memory, the same 80 without:
+
+| | without memory | with memory |
+|---|---|---|
+| entered right, and fault found or rightly not reported | 80/80 | 80/80 |
+| tokens per job, all ten times | 9,932 | **4,574** |
+| tokens per job, 4th to 6th time | 9,824 | **0** |
+| tokens per job, 7th and 8th time (just redesigned) | 10,484 | 8,385 |
+| tokens per job, 10th time | 10,198 | **2,551** |
+| median time, 4th to 6th time | 8.9 s | **4.2 s** |
+
+The program did 43 of the 80 jobs without any request to the model, all of them right.
+
+This is the third run. The first two, with other data, showed faults that were then fixed, so they are kept but are not the result: in `repeat.jsonl` the redesigned site was never learned again; in `repeat2.jsonl` (76/80 and 78/80) choices of open lists were taken for covered, and once the model entered an order a second time because the site had stored a wrong date. The program now never sends the same data twice within a job.
+
+**Eight public practice pages, three jobs each** (`results/public.jsonl`): 24 of 24 right, 12 of them on four pages not used while the hand was being fixed, although the four had been tried once before the last fixes. The third job was done from memory on 7 of the 8 pages.
+
+**The older desktop tasks** (`results/hand_old_tasks.jsonl`): the faults found by comparing with OSWorld's agent are fixed in a new mode, `autocheck4`. On new variants of the 20 kinds of the third batch it gets 27 of 40, the version before 19 of 40 (9 won, 1 lost, p = 0.02), damages 2 instead of 5 and needs 22,910 tokens per task instead of 27,561. These kinds had been studied, so this shows that the faults are fixed, not how it does on unknown tasks; OSWorld's agent was not run again.
+
+**One success as a hint** (`results/experience_summary.txt`), the trial before all this: given the raw record of one earlier success, the model got 32 of 36 right instead of 26 (not proven, p = 0.15) with 36% fewer tokens, but failed where the record held coordinates or a field without a name. That is why the hand keeps names only.
+
+Limits: the practice site is small, clean and written by the same author as the hand; the judge in the experiment works out the expected texts without error; one model, one busy machine.
+
+```bash
+export LLM_API_KEY=...
+cd hand
+python test_hand.py               # checks without a model
+python repeat.py --first 9 --out ../results/mine.jsonl       # the experiment below, with new data
+claude --mcp-config mcp.json      # {"mcpServers":{"hand":{"command":"python","args":["/path/to/hand/server.py"]}}}
+```
+
+Only web pages so far, only fields and buttons that the browser reports to its accessibility interface, only Linux. No logins or data of the user's own browser are used. What has been learned is in `~/.local/share/computer-use-hand/skills.json` (or `HAND_BOOK`).
+
 ## How it works
 
 - The model answers with short text commands (`c id12`, `t hello`, `k ctrl+s`). Each one is carried out as soon as its line has arrived.
@@ -57,7 +98,7 @@ Limits: dragging a slide in Impress's side panel works only now and then (the ri
 
 ## Running it
 
-Linux with Xvfb, openbox, D-Bus, AT-SPI, LibreOffice, Chrome, Nautilus, bubblewrap and socat; Python 3.13 with httpx, Pillow, numpy, tokenizers (and aiohttp for `proxy.py`). The model is expected behind an OpenAI-style service at `http://127.0.0.1:8900/v1`.
+Linux with Xvfb, openbox, D-Bus, AT-SPI, LibreOffice, Chrome, Nautilus, bubblewrap and socat; Python 3.13 with httpx, Pillow, numpy, tokenizers (aiohttp for `proxy.py`, mcp for `hand/server.py`). The model is expected behind an OpenAI-style service at `http://127.0.0.1:8900/v1`.
 
 ```bash
 export LLM_API_KEY=...            # never stored in this folder
@@ -75,6 +116,8 @@ python rivals_summary.py new3.jsonl
 |---|---|
 | `bench/delta.py` | the live loop and its commands |
 | `bench/controls.py`, `bench/ax_reader.py` | the list of controls, and what changed after each step |
+| `hand/hand.py`, `hand/server.py` | the hand: job in, evidence out, memory; and the connector (MCP) for a conversation |
+| `hand/office.py`, `hand/repeat.py`, `hand/public.py` | practice site and experiments |
 | `bench/desk.py`, `bench/realdesk.py` | private desktops for the tests |
 | `bench/apptask.py`, `bench/newtasks.py`, `bench/newtasks2.py`, `bench/newtasks3.py` | tasks and judges |
 | `bench/rivals.py` | the comparison with other projects |
