@@ -98,7 +98,22 @@ def left():
         try: return f"HOME={home}".encode() in (q/"environ").read_bytes()
         except OSError: return False
     assert not Path(home).exists() and not Path("/proc",x).exists() and not [q for q in Path("/proc").iterdir() if q.name.isdigit() and of(q)]
-ALL=[learns,once,faults,asks,lent,covered,left]
+def held():
+    """Only reading: the page works, but no button changes anything on the server, whatever is allowed; new windows and frames neither; the browser goes when its guard does."""
+    import time
+    from hold import may
+    U="https://x.y/app/web/query/"; assert may("GET",U+"form/getBizForm.json") and may("POST",U+"process/listAll.json") and may("GET","https://g.z/a/app.min.js") and not any(may(m,U+p) for m,p in (("GET","process/startInstance.json"),("POST","process/startInstance.json"),("POST","form/saveDraft.json"),("POST",""),("PUT","form/getX"),("POST","rpc"),("GET","deleteDraft"),("POST","../query"),("DELETE","form/listX")))
+    o=Office(); h=Hand(o.url,new(),hold=True); t=At.__new__(At); t.o,t.h=o,h
+    try:
+        try: t.do(job(A),"w\n"); assert 0
+        except RuntimeError as e: assert "shut" in str(e)
+        h.shut(); r=t.do(job(A,allow=["Save order"]),go,fields(A),save); assert len(o.orders)==6 and not o.log and r["held back"]==[f"POST {o.url[7:-1]}/order"] and all(r["entered"].values()),(r,o.log)
+        x="javascript:void(0)"; p=o.url+"#new"; js=lambda c:h.hold.ask("Runtime.evaluate",next(k for k,v in h.hold.sessions.items() if v=="page"),expression=c,returnByValue=True)["result"]["result"].get("value")
+        js("navigator.sendBeacon('/order',JSON.stringify({a:1}));let f=document.createElement('form');f.method='POST';f.action='/order';f.target='_blank';document.body.append(f);f.submit();let i=document.createElement('iframe');i.srcdoc=\"<script>fetch('/order',{method:'POST',body:'{}'})<\\/script>\";document.body.append(i);new Worker(URL.createObjectURL(new Blob([\"fetch('\"+location.origin+\"/order',{method:'POST',body:'{}'})\"])));1")
+        assert js("try{new WebSocket('ws://127.0.0.1:1');'open'}catch(e){e.message}")=="held"; time.sleep(2); assert not o.log and len(h.hold.held)>=4,(o.log,h.hold.held)
+        c=h.d.ps[-1]; h.hold.got=lambda m:1/0; js_=h.hold.send("Target.getTargets"); c.wait(5); assert h.hold.dead
+    finally: h.close(); o.close()
+ALL=[held,learns,once,faults,asks,lent,covered,left]
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception: return f.__name__,"FAILED",traceback.format_exc()[-2600:]

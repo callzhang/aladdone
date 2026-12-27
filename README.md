@@ -10,6 +10,8 @@ Can a **local Qwen model** drive a desktop from a live screen, in the way of Sky
 - **It learns.** A job done the same way twice is kept as a list of steps with names of controls and names of values, never the values and never coordinates. From then on the program repeats it without the model and checks every step. Where the page is different, the model takes over, and the new way is learned in turn. A way that fails twice is dropped.
 - **It asks before what cannot be undone**: buttons such as delete, send, submit or pay are pressed only if the job allows them by name. This goes by the words on the button (English and Chinese), so a button with only a picture is not recognised.
 
+**On a system in real use: fill in, never send** (`hand/hold.py`, `Hand(url, hold=True)`). The user signs in, then `shut()` makes the browser read-only: every request waits until this program lets it through, and whatever may change something on the server is refused, whichever button caused it, including drafts that a page saves by itself. If the guard fails, the browser is closed. Checked on the practice site with a form, a new window, a frame, a worker and a beacon. A rule by names cannot be perfect: a server that changes data on a plain GET with a harmless name would get through.
+
 **The same kind of job ten times in a row** (`results/repeat3.jsonl`): testing a practice office site (`hand/office.py`) by entering an order or an expense. Data differ every time; 4 of 10 times the site has a planted fault; after the sixth time it is redesigned (other labels, another order of the fields). 80 jobs with memory, the same 80 without:
 
 | | without memory | with memory |
@@ -117,6 +119,7 @@ python rivals_summary.py new3.jsonl
 | `bench/delta.py` | the live loop and its commands |
 | `bench/controls.py`, `bench/ax_reader.py` | the list of controls, and what changed after each step |
 | `hand/hand.py`, `hand/server.py` | the hand: job in, evidence out, memory; and the connector (MCP) for a conversation |
+| `hand/hold.py` | read-only browser for systems in real use |
 | `hand/office.py`, `hand/repeat.py`, `hand/public.py` | practice site and experiments |
 | `bench/desk.py`, `bench/realdesk.py` | private desktops for the tests |
 | `bench/apptask.py`, `bench/newtasks.py`, `bench/newtasks2.py`, `bench/newtasks3.py` | tasks and judges |

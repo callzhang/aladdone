@@ -13,8 +13,9 @@ sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"bench"))
 from delta import DeltaLoop
 from controls import short
 from realdesk import RealDesk, CH
+from hold import Hold
 BOOK=Path(os.environ.get("HAND_BOOK") or Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"computer-use-hand"/"skills.json")
-RISK=re.compile(r"\b(delete|remove|erase|discard|send|submit|pay|buy|purchase|publish|post|transfer|approve|reject|confirm|sign(?! (in|out|on|up|me)\b)|cancel (order|subscription|account)|unsubscribe|checkout|place order)\b|删除|移除|清空|发送|提交|付款|支付|购买|发布|转账|审批|批准|拒绝|确认|签署|注销",re.I)
+RISK=re.compile(r"\b(delete|remove|erase|discard|send|submit|pay|buy|purchase|publish|post|transfer|approve|reject|confirm|sign(?! (in|out|on|up|me)\b)|cancel (order|subscription|account)|unsubscribe|checkout|place order)\b|删除|移除|清空|发送|提交|付款|支付|购买|发布|转账|审批|批准|拒绝|确认|签署|注销|转交|^(发起|同意|撤销)$",re.I)
 FIELD=("password text","entry","text","combo box","spin button","check box","radio button","switch"); PRESS=("push button","button","link","page tab","menu item","toggle button","menu","list item","tree item")
 flat=lambda t:" ".join(str(t).replace("\ufffc"," ").split())
 bare=lambda t:re.sub(r"\s","",flat(t)).lower()          # a page may break "Name: Ada" into pieces
@@ -185,6 +186,15 @@ def steps_of(seen,end,values):
     miss=[k for k in values if k not in used]
     if miss: return None,"not seen in any field: "+", ".join(miss)
     return (out,None) if out else (None,"nothing was pressed or entered")
+STEADY="""
+import ctypes as C,os,platform,struct,sys
+# Chrome drops every open request when any network interface of the machine changes, e.g. each time a container starts. It learns of that through a netlink socket; without one it takes the network as steady.
+if platform.machine()=="x86_64":
+    B=b"".join(struct.pack("HBBI",*x) for x in ((0x20,0,0,4),(0x15,0,5,0xC000003E),(0x20,0,0,0),(0x15,0,3,41),(0x20,0,0,16),(0x15,0,1,16),(6,0,0,0x50000|97),(6,0,0,0x7FFF0000)))
+    class P(C.Structure): _fields_=[("n",C.c_ushort),("f",C.c_char_p)]
+    L=C.CDLL(None); L.prctl(38,1,0,0,0); L.prctl(22,2,C.byref(P(len(B)//8,B)),0,0)
+os.execvp(sys.argv[1],sys.argv[1:])
+"""
 GUARD="""
 import os,shutil,signal,sys,time
 from pathlib import Path
@@ -200,9 +210,14 @@ shutil.rmtree(home,ignore_errors=True)
 """
 class Hand:
     """A private desktop with one app or web page. It stays open between jobs."""
-    def __init__(s,start,book=None,w=1280,h=720,files=()):
-        s.web=isinstance(start,str); s.d=RealDesk(CH+["--disable-features=PasswordLeakDetection"]+[start] if s.web else start,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start
-        try: s.d.settle(quiet=.8,limit=20); s.loop("").rest()
+    hold=None
+    def __init__(s,start,book=None,w=1280,h=720,files=(),hold=False):
+        """hold: the browser may only read; nothing is sent, saved or changed on the server (see hold.py). It begins open, so that the user can sign in; no job is done before shut()."""
+        s.web=isinstance(start,str); cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection"]+["about:blank" if hold else start] if s.web else start
+        s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start
+        try:
+            if hold: s.hold=Hold(s.d.tmp); s.d.spawn([c.replace("~",s.d.tmp) for c in s.hold.command(cmd)]); s.hold.begin(s.d.ps[-1])
+            s.d.settle(quiet=.8,limit=20); s.loop("").rest(); hold and s.go(start)
         except BaseException: s.close(); raise
     def loop(s,task):
         from controls import Controls
@@ -211,7 +226,12 @@ class Hand:
     def go(s,url):
         """Another page in the same window, or the same one afresh."""
         s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.loop("").rest(None,8)
+    def shut(s,url=None):
+        """The user has signed in: from here on the browser only reads."""
+        s.hold.shut(); s.go(url or s.start)
     def do(s,job,limit=120,calls=25):
+        if s.hold and (not s.hold.on or s.hold.dead): raise RuntimeError(s.hold.dead or "The browser can still send. Call shut() first.")
+        if s.hold: job={**job,"allow":[]}; s.hold.held=[]
         with s.busy: return s.work(job,limit,calls)
     def work(s,job,limit,calls):
         t=time.time(); V={k:v if isinstance(v,bool) else flat(v) for k,v in (job.get("values") or {}).items()}; key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={flat(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False
@@ -234,6 +254,7 @@ class Hand:
         if L.halt: s.waiting={"job":me,"trail":L.trail,"history":L.history,"hidden":L.hidden,"at":i,"how":how}
         if L.halt: r["ask"]=f'The next step is "{L.halt}", which may not be undone. Everything before it is filled in and still open. Ask the user; if they agree, give the same job again with allow=["{L.halt}"].'
         if why and not L.halt: r["program stopped"]=why
+        if s.hold: r["held back"]=sorted(set(s.hold.held))          # what the page wanted to change and was not allowed to
         if L.over: r["note"]=f'The hand wanted to press "{L.over}" a second time with the same data; the program did not allow it.'
         if dead: r["why"]=f'"{(p or {"press":["","the last button"]})["press"][1]}" was pressed and the page did not change at all.'
         if state=="stuck": r["why"]=veil((f'"{L.covered}" could not be reached: something on the page covers it. ' if L.covered else "")+short(L.report or note or "no progress",600),V)
@@ -290,5 +311,5 @@ class Hand:
         if s.L: s.L.stop=True; s.L.until=0
     def close(s):
         try: s.L and s.L.reader and s.L.reader.close()
-        finally: s.d.close(); s.guard.stdin.close(); s.guard.wait()
+        finally: s.hold and s.hold.close(); s.d.close(); s.guard.stdin.close(); s.guard.wait()
 

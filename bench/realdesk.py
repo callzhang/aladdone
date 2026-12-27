@@ -16,7 +16,7 @@ class RealDesk(Desk):
         try:
             b=subprocess.Popen(["dbus-daemon","--session","--nofork","--print-address=1"],env=s.env,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,start_new_session=True); s.ps.append(b); s.env["DBUS_SESSION_BUS_ADDRESS"]=b.stdout.readline().strip()
             subprocess.run(["gdbus","call","--session","--dest","org.a11y.Bus","--object-path","/org/a11y/bus","--method","org.freedesktop.DBus.Properties.Set","org.a11y.Status","IsEnabled","<true>"],env=s.env,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL)
-            s.spawn(["openbox","--config-file",s.tmp+"/rc.xml"]); s.d=C.c_void_p(X.XOpenDisplay(s.name.encode())); s.root=C.c_ulong(X.XDefaultRootWindow(s.d)); s.spawn([c.replace("~",s.tmp) for c in cmd])
+            s.spawn(["openbox","--config-file",s.tmp+"/rc.xml"]); s.d=C.c_void_p(X.XOpenDisplay(s.name.encode())); s.root=C.c_ulong(X.XDefaultRootWindow(s.d)); cmd and s.spawn([c.replace("~",s.tmp) for c in cmd])
         except BaseException: s.close(); raise
     def spawn(s,c): s.ps.append(subprocess.Popen(c,env=s.env,cwd=s.tmp,stdout=subprocess.DEVNULL,stderr=open(s.tmp+"/err.log","a"),start_new_session=True))
     def key(s,k):
