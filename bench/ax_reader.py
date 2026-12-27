@@ -137,6 +137,16 @@ def aim(k):
                 if not a: break
                 if a==b: return r,True
                 a=a.get_parent() if b is o or a.get_child_count()<3 else None
+        if o.get_role_name()=="combo box":          # what it was set to is drawn over it, inside the same frame
+            f=o
+            for _ in range(2):
+                f=f.get_parent(); e=f and f.get_extents(Atspi.CoordType.SCREEN)
+                if not f or e.height>r.height+14 or e.width>r.width+80: break
+                a=h
+                for _ in range(6):
+                    if not a: break
+                    if a==f: return r,True
+                    a=a.get_parent()
         return r,False
     def rest():
         """The same, once it has stopped moving: during a scroll the browser reports places that are already past."""
@@ -202,7 +212,7 @@ def main(W,H,limit=1.5):
         if role in("entry","text","combo box","spin button","password text"): v=value(o) or picked(o) if role=="combo box" and not words(o).strip("\ufffc ") else words(o,300)
         elif role in("check box","radio button","switch"): v=st.contains(S.CHECKED)
         else: return
-        if role!="text" or st.contains(S.FOCUSABLE): held.append([role,title(o,role),v,choices(o) if role=="combo box" else [],dead(st)])
+        if role!="text" or st.contains(S.FOCUSABLE): n=title(o,role); w=" ".join((o.get_name() or "").split()); held.append([role,n,v,choices(o) if role=="combo box" else [],dead(st),w if w!=n else ""])          # last: the hint inside the field
     def table(o):
         t=o.get_table_iface(); c=o.get_component_iface(); b=c.get_extents(Atspi.CoordType.SCREEN); f=None
         for dx,dy in ((60,30),(120,60),(20,10)):          # first cell on screen

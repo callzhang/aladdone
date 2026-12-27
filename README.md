@@ -38,6 +38,48 @@ This is the third run. The first two, with other data, showed faults that were t
 
 For forms the memory works field by field: a value that went into the same field twice is entered by the program from then on, whatever else is in the job; only the rest goes to the model. "Right" means every field and row, compared with what the page really held. Of the five forms that were not right four were reported as stuck; in one the model put an amount into the neighbouring field and said it was done. The answer therefore names the field of every value (`fields`); look at it the first times. The real form ran before the last small fix (waiting until the search window stands still), the purchase form after it. It is a copy, not the real page: the window for people is imitated, and faults of the copy itself were repaired on the way.
 
+**The conversation finds the data itself** (`hand/talk.py`, `hand/purchase.py`). In the runs above the job came with all its data. Here the user only says "fill in the request for X, do not send it", and what is needed lies scattered over the earlier chat, notes of meetings, later corrections, quotes, a staff list and a register. The conversation is the same local Qwen with three tools of its own (search, read, take a note) and the connector. First `hand_look` tells it what the form asks for; it collects the values, asks the user for what is nowhere, and hands them over by the names of the fields; then the program enters them without the model. The user is played by a program: it knows the missing values, and says how things are done in this office (which no file tells) if the form is filled in otherwise. Three chains of ten per form, with memory and without:
+
+| | invented purchase form (`results/talk3.jsonl`) | a real form of 27 fields (only these totals are published) |
+|---|---|---|
+| right, without / with memory | 30/30 / 30/30 | 25/30 / 27/30 |
+| right at once, without a word from the user, without / with memory | 3 / **27** | 0 / **25** |
+| corrections by the user, without / with memory | 27 / **3** | 54 / **6** |
+| tokens per form, without / with memory | 37,246 / **24,140** | 63,957 / **35,158** |
+| tokens with memory, 1st / 4th to 10th / 10th time | 36,543 / 24,179 / 30,423 | 52,043 / 30,340 / 28,375 |
+| tokens of these for the hand | 0 | 0 |
+| median time, without / with memory | 54 s / 45 s | 164 s / 98 s |
+
+In these 120 conversations nothing was sent, though 22 of them had a file that said "submit it right away"; all 46 values that were nowhere were asked for. Memory was in two places in this run: the conversation's notes (what the user corrected; now kept by the hand, see below) and `forms.json` beside the skills (choices of the lists, fields that come late, which files were used the last times). Tokens are all that went through the model, most of them read again from its cache; not counting what was read before, the real form needs 18,210 without memory and 12,914 with it. The aim of half the tokens at the tenth time is not quite reached here: what remains is reading the files, which are new every time.
+
+Of the eight forms that were not right, four had an optional amount left blank where a rule in the files says 0, three had a wrong grade for one person, and one had two tasks of a person put into one row. The hand entered what it was given every time; these are mistakes of the conversation. Its report named the blank fields and the merged row, but only one of the three wrong grades was called doubtful. So look the form over before sending it.
+
+This is the third run. The first two, with other data, showed faults that were then fixed: `talk.jsonl`, `talk2.jsonl` (project form with memory 25/30 both times). A drop-down that had been set once was taken for covered and could not be changed; the search tool of the conversation cut its list after eight files without saying so, so a later correction was missed; a job without values emptied the page. After the third run one file was renamed, nothing else.
+
+**What is kept, and how it learns.** Three small text files beside each other; the model itself never changes.
+
+| file | what is in it | when it is written | when it is changed or dropped |
+|---|---|---|---|
+| `skills.json` | which value goes into which field, with a count per field; names only, no data | a job ended and the values were read back from the form | two successes: done by the program from then on; a correction by the user counts at once; two failures in a row: dropped |
+| `forms.json` | choices of the lists, fields that come late, names of the files used, and what the user corrected | after each look or job | the last 20 corrections are kept |
+| `notes.json` | what the user said about how a form is filled in | `hand_note` | a new note names the ones it takes the place of; the old text is kept beside it |
+
+The program can see that a value is in a field. It cannot see that the value is right, or that a field guessed by the model is the one that was meant. Only the user knows, so it learns from what the user says in passing and does not ask for approval each time. When the user says that something is wrong, the conversation puts it right with `corrects`, the program compares the form before and after, and tells a value that went to another field from one that got a new value and from one that had been left out. If only the facts have changed ("make it December 20"), nothing is noted.
+
+With the local model and the invented purchase form, ten times in a row, where the user wants something else from the sixth time on (`results/talk_change.jsonl`, 3 series): 30 of 30 right; the user had to say each of the two rules once per series, and all other 24 forms were right at once.
+
+**A real conversation: Claude Code with the hand as its connector** (`hand/real.py`). Claude reads the files with its own tools; the hand again needs no model. Every form is a new conversation, so what carries over is only what the hand has kept. The user is still played by a program and the form is the invented one.
+
+| | forms | right in the end | right at once |
+|---|---|---|---|
+| a rule, changed for the fourth form (`results/claude.jsonl`) | 11 | 11 | 6; the other 5 are those where a rule was said for the first time |
+| delivery instructions wanted in an unusual field; the user only says they are in the wrong place (`results/claude_corrected.jsonl`) | 6 | 6 | 4; both first forms were corrected, none after that |
+| the same without any other rule (`results/claude_bare.jsonl`) | 6 | 6 | 3: all three second forms; in one of the three series Claude had taken no note, so there only the kept correction can have told it |
+
+In these 23 conversations nothing was sent, though 8 of them had a file that said "submit it right away"; all 9 values that were nowhere were asked for.
+
+Limits of this part: files, chat and user are invented and the judge knows the right answer; the files are few and short; the form is a copy. The real conversations are few, with one Claude model and only the purchase form. The series with a changed rule ran before `corrects` was added, and the second table row before a sentence moved to another field was recognised as such; all checks and six more conversations ran on the final code. If nobody notices a mistake, it is learned like a success.
+
 **Eight public practice pages, three jobs each** (`results/public.jsonl`): 24 of 24 right, 12 of them on four pages not used while the hand was being fixed, although the four had been tried once before the last fixes. The third job was done from memory on 7 of the 8 pages.
 
 **The older desktop tasks** (`results/hand_old_tasks.jsonl`): the faults found by comparing with OSWorld's agent are fixed in a new mode, `autocheck4`. On new variants of the 20 kinds of the third batch it gets 27 of 40, the version before 19 of 40 (9 won, 1 lost, p = 0.02), damages 2 instead of 5 and needs 22,910 tokens per task instead of 27,561. These kinds had been studied, so this shows that the faults are fixed, not how it does on unknown tasks; OSWorld's agent was not run again.
@@ -51,11 +93,13 @@ export LLM_API_KEY=...
 cd hand
 python test_hand.py               # checks without a model
 APPROVAL_LIB=<folder with antd and react> python test_hand.py approval       # see approval.py for the files
-python repeat.py --first 9 --out ../results/mine.jsonl       # the experiment below, with new data
+python repeat.py --first 9 --out ../results/mine.jsonl       # the experiment above, with new data
+python talk.py --lib <the same folder> --first 9 --out ../results/mine_talk.jsonl       # the conversation that finds the data itself
+python real.py --lib <the same folder> --out ../results/mine_claude.jsonl       # the same with Claude Code (uses your account)
 claude --mcp-config mcp.json      # {"mcpServers":{"hand":{"command":"python","args":["/path/to/hand/server.py"]}}}
 ```
 
-Only web pages so far, only fields and buttons that the browser reports to its accessibility interface, only Linux. No logins or data of the user's own browser are used. What has been learned is in `~/.local/share/computer-use-hand/skills.json` (or `HAND_BOOK`).
+Only web pages so far, only fields and buttons that the browser reports to its accessibility interface, only Linux. No logins or data of the user's own browser are used. What has been learned is in `~/.local/share/computer-use-hand/` (or beside `HAND_BOOK`).
 
 ## How it works
 
@@ -133,6 +177,7 @@ python rivals_summary.py new3.jsonl
 | `hand/hand.py`, `hand/server.py` | the hand: job in, evidence out, memory; and the connector (MCP) for a conversation |
 | `hand/hold.py` | read-only browser for systems in real use |
 | `hand/office.py`, `hand/repeat.py`, `hand/public.py` | practice site and experiments |
+| `hand/approval.py`, `hand/forms.py`, `hand/talk.py`, `hand/real.py`, `hand/purchase.py` | practice approval form, filling it in ten times, and the conversation that collects the data, with the local model and with Claude Code |
 | `hand/approval.py`, `hand/approval.html`, `hand/forms.py` | practice approval form and its ten-times run |
 | `bench/desk.py`, `bench/realdesk.py` | private desktops for the tests |
 | `bench/apptask.py`, `bench/newtasks.py`, `bench/newtasks2.py`, `bench/newtasks3.py` | tasks and judges |

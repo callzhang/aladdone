@@ -7,7 +7,7 @@ checks each one, and calls the model only where the screen is not as expected.
 goal      what is to be done                       values   the data to enter, by name; only these change from one time to the next
 background  what the conversation knows about it   expect   texts that should be on the screen at the end; the program looks for them, the model is not told
 skill     a short, stable name for this kind of job; without it nothing is remembered       allow    names of buttons that may be pressed although they cannot be undone"""
-import collections, json, os, random, re, subprocess, sys, threading, time
+import collections, difflib, fcntl, json, os, random, re, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"bench"))
 from delta import DeltaLoop
@@ -28,6 +28,11 @@ def named(r):
     return out
 def form(r): return {k:x[2] for k,x in zip(named(r),r.get("form") or []) if not (len(x)>4 and x[4])}          # without those the page fills in itself
 def plain(t): return re.sub(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])","",flat(t))          # some pages write "提 交" on their buttons
+DULL=re.compile(r"(请(选择|输入).{0,4}|\+? ?添加|提 ?交|操作|序号|删除|[\d*]+|select.{0,8}|enter.{0,8})$",re.I)          # words that say nothing about what belongs in a field
+def auto(r): return {every(k[1]) for k,x in zip(named(r),r.get("form") or []) if len(x)>4 and x[4]}          # what the page fills in itself
+def required(r):
+    """The fields marked with a star: names, for a column of a table "parts # name"."""
+    W=page(r); star={b for a,b in zip(W,W[1:]) if a in("*","＊")}|{w.strip("*＊ ") for w in W if re.match(r"[*＊] ?\S|\S.*[*＊]$",w)}; return {every(n) for _,n in named(r) if (ROW.fullmatch(n)[3] if ROW.fullmatch(n) else n) in star}
 def risky(t): return bool(RISK.search(plain(t)))
 ROW=re.compile(r"(.+) (\d+) (.+)"); every=lambda t:ROW.sub(r"\1 # \3",t) if ROW.fullmatch(t) else t          # "parts 2 name": the name in row 2 of the parts
 def row(t): m=ROW.fullmatch(t); return m and int(m[2])
@@ -36,6 +41,11 @@ def spread(V):
     """Rows of a table become single values: {"parts":[{"name":"a"},{"name":"b"}]} -> parts 1 name, parts 2 name."""
     out={}
     for k,v in V.items():
+        if isinstance(v,str) and v.lstrip()[:2] in("[{","[ ","[\n"):          # a table that came as text
+            try: v=json.loads(v)
+            except ValueError: pass
+        if isinstance(v,dict): v=[v]
+        if isinstance(v,list) and not all(isinstance(x,dict) for x in v): v=", ".join(map(str,v))
         if isinstance(v,list): out.update({f"{k} {i} {a}":b for i,x in enumerate(v,1) for a,b in x.items()})
         else: out[k]=v
     return {k:v if isinstance(v,bool) else flat(v) for k,v in out.items()}
@@ -45,7 +55,7 @@ def holders(f,values):
     for (role,name),v in f.items():
         if role in("check box","switch"): K=[slot(role,name,v,values)]; K=[k for k in K if k]
         else: K=[k for k,w in values.items() if yes(w) is None and flat(w) and (flat(w)==flat(v) if role!="password text" else SECRET.search(k) and len(flat(w))==len(v or ""))]; K=[k for k in K if row(k)==row(name)] or ([] if row(name) and any(row(k) for k in values) else K)
-        if K: C[role,name]=set(K)
+        if K: C[role,name]={name} if name in K else set(K)          # called exactly like the field
     G={}
     for (role,name),K in C.items(): G.setdefault((role,every(name)),[]).append({every(k) for k in K})
     for (role,name),K in C.items():
@@ -83,9 +93,13 @@ def fill(t,values): return re.sub(r"\{(\w[\w ]*)\}",lambda m:flat(values.get(m[1
 class Book:
     """What has been learned. Holds names of controls and of values, never the values."""
     lock=threading.Lock()
-    def __init__(s,path=BOOK): s.path=Path(path); s.all=json.loads(s.path.read_text()) if s.path.exists() else {}
+    def __init__(s,path=BOOK): s.path=Path(path); s.all={}; s.at=None; s.fresh()
+    def fresh(s):
+        """Take in what another conversation has learned meanwhile."""
+        t=s.path.stat().st_mtime_ns if s.path.exists() else None
+        if t and t!=s.at: s.all=json.loads(s.path.read_text()); s.at=t
     def save(s):
-        with s.lock: s.path.parent.mkdir(parents=True,exist_ok=True); t=s.path.with_suffix(".new"); t.write_text(json.dumps(s.all,indent=1,ensure_ascii=False)); t.replace(s.path)
+        with s.lock: s.path.parent.mkdir(parents=True,exist_ok=True); t=s.path.with_suffix(".new"); t.write_text(json.dumps(s.all,indent=1,ensure_ascii=False)); t.replace(s.path); s.at=s.path.stat().st_mtime_ns
     def ready(s,key,values):
         """The known way for these values. One that only fills in may also be used with more or fewer values: it fills in the fields it is sure of."""
         W=[w for w in s.all.get(key,[]) if w["state"]=="ready"]; V={every(k) for k in values}; w=next((w for w in W if "sure" in w),None)
@@ -120,13 +134,23 @@ class Book:
         w=max(W,key=lambda w:w.get("last",0))
         if good: return s.learn(key,w["steps"],w["values"],True)
         w["state"]="old"; w["seen"]=0; s.save(); return "forgotten"
+    def moved(s,key,k,a,b):
+        """The user said that this value belongs into field b, not a: that counts at once."""
+        for w in s.all.get(key,[]):
+            for x in w["steps"] if w["state"]!="old" else []:
+                if (S:=x.get("set") or {}).get(a)=="{"+k+"}": del S[a]; S[b]="{"+k+"}"; "sure" in w and (w["sure"].pop(a,0),w["sure"].update({b:2}))
+        s.save()
     def failed(s,w):
         w=w.get("of",w); w["bad"]+=1
         if w["bad"]>1: w["state"]="old"; w["seen"]=0
         s.save()
+def source(n):
+    """The name of a file or the address of a page; what a conversation adds in words may hold data and is not kept."""
+    m=re.match(r"(https?://[^\s?#]+|[^/\n]{1,100}?\.[A-Za-z]\w{1,4})(?=$|[\s(（:：，,?#])",flat(n)); return m and m[1]
+ADD=re.compile(r"^\+|添加|新增|增加|\badd\b",re.I)
 TYPED=("entry","text","spin button","password text")
 class Loop(DeltaLoop):
-    MOST=900; halt=None; trail=(); hidden=False; allow=(); stop=False; web=True
+    MOST=900; halt=None; trail=(); clear=(); hidden=False; allow=(); stop=False; web=True
     def look(s): return s.reader and s.reader.ask(f"look {s.d.W} {s.d.H}") or {}
     def under(s,x,y,r):
         I=[i for i in r.get("items") or [] if not i.get("far") and i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
@@ -348,7 +372,7 @@ class Hand:
     def __init__(s,start,book=None,w=1280,h=720,files=(),hold=False):
         """hold: the browser may only read; nothing is sent, saved or changed on the server (see hold.py). It begins open, so that the user can sign in; no job is done before shut()."""
         s.web=isinstance(start,str); cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection,Translate"]+["about:blank" if hold else start] if s.web else start
-        s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"search":{"suggest_enabled":False},"translate":{"enabled":False},"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start
+        s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"search":{"suggest_enabled":False},"translate":{"enabled":False},"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start; s.src=set()
         try:
             if hold: s.hold=Hold(s.d.tmp); s.d.spawn([c.replace("~",s.d.tmp) for c in s.hold.command(cmd)]); s.hold.begin(s.d.ps[-1])
             s.d.settle(quiet=.8,limit=20); s.loop("").rest(); hold and s.go(start)
@@ -356,10 +380,87 @@ class Hand:
     def loop(s,task):
         from controls import Controls
         old=s.L; L=s.L=Loop(s.d,"autocheck4",task); L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; L.trail=[]; L.kept={}; L.again=set(); L.odd=set(); L.PACE=.5; L.web=s.web; L.NONCE=random.randrange(256); L.reader=old.reader if old else Controls(s.d); R=L.reader; R.NEW=R.MOUSE=R.HAND=True; R.first=R.last=None; R.pages=R.cells=R.grid=None; R.was={}; R.seen=None; R.WEB=(lambda x:x.get("web") or x.get("pop") or x["role"] in("push button","page tab") and x["name"] in("Back","Reload") or x["role"]=="page tab" and not x["sel"]) if s.web else None; return L
-    waiting=None
+    waiting=None; src=frozenset()          # the sources named for the form that is open
     def go(s,url):
         """Another page in the same window, or the same one afresh."""
-        s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.loop("").rest(None,8)
+        s.anew=True; s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.src=set(); s.loop("").rest(None,8)
+    def view(s):
+        """What there is to fill in, read by the program: every field with its kind, hint and choices, whether it is marked as required, and the tables with their columns. Nothing is entered; lists are opened and closed again."""
+        s.waiting=None; L=s.loop(""); L.rest(); r=L.look(); must=required(r); N=named(r); out=[]; T={}; C=s.card(r)
+        for (role,name),x in zip(N,r.get("form") or []):
+            if len(x)>4 and x[4] or (m:=ROW.fullmatch(name)) and m[2]!="1": continue
+            f={"name":m[3] if m else name,"kind":{"combo box":"choice","check box":"yes/no","switch":"yes/no","radio button":"yes/no","spin button":"number"}.get(role,"text"),**({"required":True} if (m[1]+" # "+m[3] if m else name) in must else {}),**({"hint":x[5]} if len(x)>5 and x[5] and not DULL.match(x[5]) else {})}
+            if role=="combo box": f.update({"choices":x[3]} if x[3] else C["lists"].get(name) or s.opened(role,name,L)); C["lists"][name]={k:v for k,v in f.items() if k in("choices","kind","hint")}
+            if role=="entry" and len(x)>5 and re.search("选择|date|日期",x[5]+name,re.I): f["kind"]="date"
+            if x[2] not in("",None,False): f["holds now"]=x[2]
+            (T.setdefault(m[1],[]) if m else out).append(f)
+        known={w for f in [*out,*(f for c in T.values() for f in c)] for w in (f["name"],f.get("hint"))}|{*T}
+        C["read"]=True; s.keep(C); later=[n for n in C["later"] if n not in {every(n) for _,n in N}]; S=C.get("sources") or {}; last=C.get("last") or []; often=[n for n,k in sorted(S.items(),key=lambda x:-x[1]) if k>1][:12]; before={k:v for k,v in (("nearly every time",often),("last time also",[n for n in last if n not in often][:12])) if v}
+        notes=[{"id":x["id"],"text":x["text"]} for x in s.noted(r)]; return {"title":(r.get("more") or {}).get("title",""),**({"what the user said earlier about filling this in, follow it unless they say otherwise now":notes} if notes else {}),**({"the user corrected this before, take care":C["corrected"]} if C.get("corrected") else {}),"fields":out,**({"only in some cases":later} if later else {}),**({"filled in from these sources before; read the same ones, or for a new case the ones of the same kind":before} if before else {}),**({"tables":T} if T else {}),"text":[w for w in dict.fromkeys(page(r)) if w not in known and len(w)>3 and not DULL.match(w)][:40]}
+    def noted(s,r=None):
+        """What the user said earlier about this form, or about all of them. It stays with the form when some of its fields change."""
+        p=s.book.path.with_name("notes.json"); N={every(n) for _,n in named(r or s.loop("").look())}; return [x for x in (json.loads(p.read_text()) if p.exists() else []) if not x["form"] or len(N&{*x["form"]})*2>len(x["form"])]
+    def note(s,text,replaces=None,everywhere=False):
+        """Keep what the user said for the next times. If there are notes already, whoever notes must say which of them the new one takes the place of: a program cannot tell a contradiction from an addition."""
+        text=flat(text)[:400]; r=s.loop("").look(); N=sorted({every(n) for _,n in named(r)}); p=s.book.path.with_name("notes.json"); p.parent.mkdir(parents=True,exist_ok=True); show=lambda X:[{"id":x["id"],"text":x["text"]} for x in X]
+        with open(p.with_suffix(".lock"),"w") as f:          # other conversations use the same file
+            fcntl.flock(f,fcntl.LOCK_EX); here=s.noted(r); out=[x for x in here if x["id"] in (replaces or [])]
+            if wrong:=[i for i in replaces or [] if i not in {x["id"] for x in here}]: return {"kept":False,"why":f"There is no note {wrong} for this form.","notes":show(here)}
+            if not text and not out: return {"kept":False,"why":"The text is empty.","notes":show(here)}
+            if text and any(bare(x["text"])==bare(text) for x in here if x not in out): return {"kept":True,"why":"It was noted already.","notes":show(here)}
+            if text and not N and not everywhere: return {"kept":False,"why":"No form is open. Open it with hand_look first, or say everywhere."}
+            if text and here and replaces is None: return {"kept":False,"why":"Not kept yet: there are notes already. Does the new one change, repeat or extend one of them? Then call again with replaces=[its id] and ONE text that says all that holds from now on. If it is about something else, call again with replaces=[].","notes":show(here)}
+            A=json.loads(p.read_text()) if p.exists() else []; top=max((x["id"] for x in A),default=0); A=[x for x in A if x["id"] not in {y["id"] for y in out}]
+            if text: A.append({"id":top+1,"text":text,"form":None if everywhere else N,"since":time.strftime("%Y-%m-%d"),**({"before":[t for x in out for t in [*x.get("before",[]),x["text"]]][-5:]} if out else {})})
+            p.with_suffix(".new").write_text(json.dumps(A,ensure_ascii=False,indent=1)); p.with_suffix(".new").replace(p); return {"kept":bool(text),**({} if text else {"why":"Forgotten."}),"notes":show(s.noted(r))}
+    did=None; anew=False
+    def corrected(s,now,C,said=""):
+        """The user said something was filled in wrong and it has been put right. What kind of mistake it was shows in the form: the value went to another field, or the field got another value, or it had been left empty."""
+        if not s.did: return []
+        was,by=s.did["form"],s.did["by"]; out=[]; to=set(); rest=[]; f=lambda x:f"{x[0]}|{every(x[1])}"
+        for x,k in by.items():
+            v=was.get(x)
+            if v in("",None,False) or now.get(x)==v: continue
+            y=[z for z,w in now.items() if w==v and was.get(z)!=v and z not in to]
+            if len(y)==1:
+                to.add(y[0]); out.append({**({"value":every(k)} if every(k)!=every(x[1]) else {}),"belongs into":every(y[0][1]),"not into":every(x[1])})
+                if s.did["key"] and every(k)!=every(x[1]): s.book.moved(s.did["key"],every(k),f(x),f(y[0]))
+            elif x in now: rest.append(x)
+        for x in rest:          # a sentence out of a longer text, perhaps in slightly other words
+            y=[]
+            for z,w in now.items():
+                if z==x or not w or was.get(z)==w or not all(isinstance(q,str) for q in(w,was[x])): continue
+                m=difflib.SequenceMatcher(None,was[x],w,False).find_longest_match(); p=was[x][m.a:m.a+m.size].strip()
+                if len(p)>3 and p not in (now[x] or "") and p not in (was.get(z) or ""): y.append(z)
+            if len(y)==1: to.add(y[0]); out.append({"part of it belongs into":every(y[0][1]),"not into":every(x[1])})
+        moved={x["not into"] for x in out}; out+=[{"wrong value in":every(x[1])} for x in rest if x not in to and every(x[1]) not in moved]
+        out+=[{"left empty":every(x[1])} for x,v in now.items() if v not in("",None,False) and x in was and was[x]=="" and x not in to and x not in s.did["mine"]]; out=[x for i,x in enumerate(out) if x not in out[:i]]
+        F=C.setdefault("corrected",[])
+        for x in out:
+            y=next((y for y in F if {k:v for k,v in y.items() if k not in("times","what")}==x),None)
+            if y: y["times"]+=1
+            else: F.append(y:={**x,"times":1})
+            if said and said not in y.get("what",[]): y["what"]=[*y.get("what",[]),said][-3:]
+        C["corrected"]=F[-20:]; return out
+    def holds(s):
+        """The fields that hold something now."""
+        r=s.loop("").look(); own=auto(r); return [n for (a,n),v in form(r).items() if v not in("",None,False) and a not in("check box","switch","radio button") and every(n) not in own]
+    def card(s,r):
+        """What is known of this form from earlier times: the choices of its lists and the fields that only came later. A form is known by its headline and its fields."""
+        W=page(r); N={every(n) for _,n in named(r)}; p=s.book.path.with_name("forms.json"); A=json.loads(p.read_text()) if p.exists() else []
+        return next((c for c in A if c["title"] in W and set(c["names"])<=N and N<=set(c["names"])|set(c["later"])),None) or {"title":next((w for w in W if len(w)>3 and w not in N),""),"names":sorted(N),"later":[],"lists":{}}
+    def keep(s,C):
+        with Book.lock: p=s.book.path.with_name("forms.json"); A=[c for c in (json.loads(p.read_text()) if p.exists() else []) if (c["title"],c["names"])!=(C["title"],C["names"])]; p.parent.mkdir(parents=True,exist_ok=True); p.with_suffix(".new").write_text(json.dumps([*A,C],ensure_ascii=False,indent=1)); p.with_suffix(".new").replace(p)
+    def opened(s,role,name,L):
+        """The choices of a list that the page draws itself; for a window to search in, only that it is one."""
+        x,r=s.find(role,name,L); p=x and L.aim(x)
+        if not p: return {}
+        was=page(r); s.d.click(*p); t=time.time(); new=[]; box=False; n=0
+        while time.time()-t<3 and n<3:
+            time.sleep(.12); r=L.look(); box=any(i.get("pop") and i.get("web") and i["role"] in("entry","text") for i in r.get("items") or []); w=list(dict.fromkeys(w for w in page(r) if w not in was)); n=n+1 if w and w==new else 0; new=w
+        s.d.key("Escape"); L.rest(None,2)
+        if s.web and page(L.look())!=was: s.d.key("Escape"); L.rest(None,2)
+        return {"kind":"search","hint":"found by name in a search window"} if box else {"choices":new[:40]}
     def shut(s,url=None):
         """The user has signed in: from here on the browser only reads."""
         s.hold.shut(); s.go(url or s.start)
@@ -368,26 +469,44 @@ class Hand:
         if s.hold: job={**job,"allow":[]}; s.hold.held=[]
         with s.busy: return s.work(job,limit,calls)
     def work(s,job,limit,calls):
-        t=time.time(); V=spread(job.get("values") or {}); key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={plain(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False
+        t=time.time(); s.book.fresh(); V=spread(job.get("values") or {}); key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={plain(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False; right=bool(job.get("corrects")); only=bool(job.get("fill_only")) or right; L.clear={k for k,v in V.items() if right and not flat(v)}; direct=False
         why=None; dead=False; i=0; me=[job["goal"],key,V]; p=s.waiting; s.waiting=None; s.told=[]
         if p and p["job"]==me: L.trail,L.history,L.hidden,i=p["trail"],p["history"],p["hidden"],p["at"]; s.told=[*L.history]; way=way if p["how"]=="program" else None; how=p["how"]          # the same job goes on after the OK
+        C=only and s.web and s.card(L.look())
+        if only and s.web and not i and (not way or "of" in way) and (w:=s.direct(V,way,L)): direct=w!=way; way=w
         if way:
-            i,why=s.play(way["steps"],V,L,i); how="program"; L.history=[*s.told]; new=[k for k in V if every(k) not in way["values"] and (flat(V[k]) or yes(V[k]) is not None)]
+            i,why=s.play(way["steps"],V,L,i)
+            while direct and why is None and (w:=s.direct(V,way,L))!=way: way=w; i,why=s.play(way["steps"],V,L)          # fields that came once another was filled in
+            how="program"; L.history=[*s.told]; new=[k for k in V if every(k) not in way["values"] and (flat(V[k]) or yes(V[k]) is not None)]
             if why is None and new: L.more_=True; why="It is not known yet where these values go: "+", ".join(new)+"."
             done=why is None; dead=i==-1
-            if not done and not L.halt and not dead: how="program, then model"; L.extra=f"\n\nThe program has already carried out the first steps from memory and then stopped: {why} Look at the screen and finish the task from here."
-        if not done and not L.halt and not dead: done=s.think(L,calls)
+            if not done and not (C and C.get("read") and new) and not L.halt and not dead: how="program, then model"; L.extra=f"\n\nThe program has already carried out the first steps from memory and then stopped: {why} Look at the screen and finish the task from here."
+        new=[k for k in V if every(k) not in (way or {"values":()})["values"] and (flat(V[k]) or yes(V[k]) is not None)] if C and C.get("read") else []; lack=bool(new) and (why is None or bool(way) and L.more_)
+        own=auto(L.look()) if lack else (); mine=[k for k in new if every(k) in own]; new=[k for k in new if k not in mine]
+        if lack: why=None; L.report=(f"The page works out by itself, leave out: {', '.join(mine)}. " if mine else "")+(f"No field of the page is called: {', '.join(new)}. There are: {', '.join(dict.fromkeys(every(n) for _,n in named(L.look())))}. Give the values the names of the fields; a field that is not there may only come after a certain choice." if new else "")          # whoever read the form knows better than the model which one is meant
+        if not done and not L.halt and not dead and not lack: done=s.think(L,calls)
         end=L.rest(); W=page(end); on=[w for w,here in end.get("web") or [] if here]; all_=flat(" ".join(W)); last=next((p["form"] for p in reversed(L.trail) if any(slot(*k,v,V) for k,v in p["form"].items())),form(end)); names=" ".join(p["press"][1] for p in L.trail)
         entered=placed(V,[last,form(end)],names)
         p=L.trail[-1] if L.trail else None; dead=dead or bool(s.web and p and p["web"] and p["press"][0] in("push button","button") and p["page"]==W and p["form"]==form(end))
         state="needs your OK" if L.halt else "stuck" if L.covered and not (L.trail and done and p["page"]!=W) else "no reaction" if dead else "stopped" if L.stop else "done" if done else "stuck"; learned=None
-        if key and state=="done" and all(entered.values()):
-            if way and how!="program" and not L.more_: s.book.failed(way)          # the old way no longer leads there, the model found one
-            if how=="program": w=way.get("of",way); w["bad"]=0; w["last"]=time.time(); s.book.save(); learned="ready"
+        for k in L.clear: entered[k]=not any(v for (_,n),v in form(end).items() if n==k)
+        if key and state=="done" and all(entered.values()) and not right:
+            if way and how!="program" and not L.more_ and not direct: s.book.failed(way)          # the old way no longer leads there, the model found one
+            if how=="program" and not direct: w=way.get("of",way); w["bad"]=0; w["last"]=time.time(); s.book.save(); learned="ready"
             elif L.hidden: learned="not kept: a place without a name was clicked"
             else: st,no=steps_of([p for p in L.trail if not s.web or p.get("web") or p["press"][0] not in("push button","button")],end,V); learned=s.book.learn(key,st,V) if st else "not kept: "+no
         where={k:n for f in [last,form(end)] for (_,n),k in holders(f,V).items() if k!="?"}
         r={"state":state,"by":how,"entered":entered,**({"fields":where} if where else {}),"steps":[veil(x,V) for x in L.history[-30:]],"title":(end.get("more") or {}).get("title",""),"screen":veil(short(" / ".join(on),1500),V),"expect":{x:bare(x) in bare(all_) for x in job.get("expect") or []},"learned":learned,"calls":len(L.log),"tokens":sum((c["tokens"] or 0)+(c["out"] or 0) for c in L.log),"secs":round(time.time()-t,1)}
+        if C and ((x:={every(n) for _,n in named(end)}-set(C["names"])-set(C["later"])-auto(end)) or job.get("sources")):
+            C["later"]+=sorted(x); c=C.setdefault("sources",{}); C.setdefault("last",[]); new=[n for n in dict.fromkeys(filter(None,map(source,job.get("sources") or []))) if n not in s.src]
+            if new and not s.src: C["last"]=[]
+            for n in new: c[n]=c.get(n,0)+1; C.setdefault("last",[]).append(n); s.src.add(n)
+            C["sources"]=dict(sorted(c.items(),key=lambda x:(x[1]>1,x[0] in C["last"]),reverse=True)[:60]); s.keep(C)
+        if right and s.web: c=job["corrects"]; x=s.corrected(form(end),C,flat(c)[:120] if isinstance(c,str) else ""); s.keep(C); r["learned from the correction"]=x or "nothing: what was there before is not known or is the same"
+        if s.web:
+            own=auto(end); by={x:k for x,k in holders(form(end),V).items() if k!="?"}; mine={x for x in form(end) if every(x[1]) in own or x[0] in("check box","switch","radio button")}
+            s.did={"key":key or (s.did or {}).get("key") if not s.anew else key,"form":form(end),"by":{**({} if s.anew or not s.did else s.did["by"]),**({} if right else by)},"mine":mine}; s.anew=False
+        if only: must=required(end); r["empty"]=list(dict.fromkeys(n+(" (required)" if every(n) in must else "") for (_,n),v in form(end).items() if v==""))
         if L.halt: s.waiting={"job":me,"trail":L.trail,"history":L.history,"hidden":L.hidden,"at":i,"how":how}
         if L.halt: r["ask"]=f'The next step is "{L.halt}", which may not be undone. Everything before it is filled in and still open. Ask the user; if they agree, give the same job again with allow=["{L.halt}"].'
         if why and not L.halt: r["program stopped"]=why
@@ -396,6 +515,16 @@ class Hand:
         if dead: r["why"]=f'"{(p or {"press":["","the last button"]})["press"][1]}" was pressed and the page did not change at all.'
         if state=="stuck": r["why"]=veil((f'"{L.covered}" could not be reached: something on the page covers it. ' if L.covered else "")+short(L.report or note or "no progress",600),V)
         return r
+    def direct(s,V,way,L):
+        """Values that are called exactly like a field go there without the model; what was learned comes first."""
+        r=L.look(); N=[(a,every(n)) for a,n in named(r)]; at={}; own=auto(r); [at.setdefault(n,set()).add(a) for a,n in N]; S=dict(way["steps"][0]["set"]) if way else {}; add=dict((way or {"steps":[{}]})["steps"][0].get("add") or {}); had={k[1:-1] for k in S.values()}; used={f.split("|",1)[1] for f in S}
+        for k in dict.fromkeys(every(k) for k in V):
+            if k not in had and k not in used and k not in own and len(at.get(k,()))==1 and k+"#2" not in at: S[f"{next(iter(at[k]))}|{k}"]="{"+k+"}"
+        if not S: return way
+        for T in {ROW.fullmatch(k)[1] for k in V if row(k)}-{*add}:
+            B=[(x["role"],flat(x["name"])) for x in r.get("items") or [] if x.get("web") and x["role"] in("push button","button")]+[tuple(x) for x in r.get("low") or [] if x[0] in("push button","button")]; B=[b for b in dict.fromkeys(B) if ADD.search(b[1])]; B=[b for b in B if b[1].endswith(f"({T})")] or (B if len({ROW.fullmatch(n)[1] for _,n in named(r) if row(n)})==1 else [])
+            if len(B)==1: add[T]=list(B[0])
+        return {**(way or {}),"steps":[{"set":S,**({"add":add} if add else {})}],"values":sorted({k[1:-1] for k in S.values()})}
     def task(s,job,V):
         b=[fill(job["goal"],V)]
         if V: b.append("Values to enter exactly as given:\n"+"\n".join(f"- {k}: {'yes' if v is True else 'no' if v is False else v}" for k,v in V.items()))
@@ -427,7 +556,7 @@ class Hand:
             for f,v in (st.get("set") or {}).items():          # one row in memory stands for all rows
                 k=v[1:-1]; N=sorted({row(x) for x in V if row(x) and every(x)==k}) if "#" in k else [None]; Q+=[(n or 0,f.replace(" # ",f" {n} ",1) if n else f,k.replace(" # ",f" {n} ",1) if n else k) for n in N]
             left={}; only=not any("press" in x for x in steps)          # only filling in: what does not work is tried once more at the end, the rest goes on
-            Q=[q for q in sorted(Q,key=lambda q:q[0]) if q[2] in V and (flat(V[q[2]]) or yes(V[q[2]]) is not None)]; late=0
+            Q=[q for q in sorted(Q,key=lambda q:q[0]) if q[2] in V and (flat(V[q[2]]) or yes(V[q[2]]) is not None or q[2] in L.clear and q[1].split("|",1)[0] in TYPED)]; late=0
             while Q:
                 n,f,k=Q.pop(0); role,name=f.split("|",1); b=n and (st.get("add") or {}).get(ROW.fullmatch(name)[1])
                 if (role,name) not in (g:=form(L.look())) and b:

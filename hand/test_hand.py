@@ -64,7 +64,9 @@ def lent():
         async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(Path(__file__).parent/"server.py")],env={**os.environ,"HAND_BOOK":str(b.path)})) as (r,w):
             async with ClientSession(r,w) as c:
                 await c.initialize(); q=lambda n,**a:c.call_tool(n,a); text=lambda x:x.content[0].text
-                assert "create order" in text(await q("hand_skills")); assert "Only http" in text(await q("hand_do",goal="x",url="file:///etc/passwd"))
+                assert "create order" in text(await q("hand_skills")); assert "Only http" in text(await q("hand_do",goal="x",url="file:///etc/passwd")); assert "Nothing was done" in text(await q("hand_do",goal="fill it in",url=o.url,fill_only=True))
+                await q("hand_look",url=o.url+"#new"); assert "Nothing was done" in text(await q("hand_do",goal="fill it in")); assert "must be an object" in text(await q("hand_do",goal="fill",values='{"a":"b"} and more')); x=json.loads(text(await q("hand_do",goal="fill",values='{"Note for the warehouse":"n"}\n}'))); assert x["by"]=="program" and x["entered"]=="1 of 1",x
+                x=json.loads(text(await q("hand_do",goal="fill",values={"Quantity":"7"},url=o.url+"#new"))); assert [v for k,v in x.items() if k.startswith("the page was loaded afresh")]==[["Note for the warehouse"]],x
                 for v in (A,C):
                     x=json.loads(text(await q("hand_do",goal="Create this order.",values=v,url=o.url,skill="create order",expect=["was saved."]))); assert x["by"]=="program" and x["expect"]=={"was saved.":True},x
                 assert text(await q("hand_confirm",skill="create order",good=False))=="forgotten" and text(await q("hand_skills"))=="[]"; await q("hand_close")
@@ -142,7 +144,93 @@ def approval():
     def three(t): r=t.do(c); assert r["by"]=="program" and r["calls"]==0 and r["state"]=="done",r; fits(t.o,*c["values"].values())
     def four(t): r=t.do(e,lambda L:f"set {nid(L,'原采购单号')} 5521\n"); assert r["by"]=="program, then model" and r["calls"]<4 and r["state"]=="done" and B_.all["buy"][0]["bad"]==0,(r,t.h.L.reports); fits(t.o,*[*e["values"].values()][:6],"5521")
     [x.result() for x in (ex.submit(on,2,three),ex.submit(on,2,four),w)]
-ALL=[approval,held,learns,once,faults,asks,lent,covered,left]
+def reads():
+    """What a form asks for is read without the model; values called like its fields are entered without it too, also in rows and in fields that only come after a choice; what stays empty is named."""
+    import time
+    from approval import Approval, LIB
+    from forms import wrong
+    if not (LIB/"antd.min.css").exists(): return "SKIPPED: set APPROVAL_LIB, see approval.py"
+    def no(L,pic,note): raise AssertionError("the model was asked"); yield
+    def on(look,b,f):
+        o=Approval(look=look); h=None
+        try: h=Hand(o.url,b); h.__class__=type("H",(Hand,),{"loop":lambda h,t:setattr(l:=Hand.loop(h,t),"ask",lambda p,n:no(l,p,n)) or l}); f(h,o)
+        finally: h and h.close(); o.close()
+    V={"采购类型":"追加采购","原采购单号":"5521","采购名称":"交换机","期望到货时间":"2027-01-09","采购明细":[{"设备名称":"光模块","设备等级":"高配","数量":"4","使用人":"陆一鸣"},{"设备名称":"网线","设备等级":"标准","数量":"15","使用人":"陆一鸣然"}],"采购理由":"第二批"}; B_=new()
+    def one(h,o):
+        v=h.view(); F={f["name"]:f for f in v["fields"]}; T={f["name"]:f for f in v["tables"]["采购明细"]}
+        assert F["采购类型"]["choices"]==["首次采购","追加采购"] and F["期望到货时间"]["kind"]=="date" and F["采购名称"]["required"] and "required" not in F["备注"] and "采购总金额" not in F,v
+        assert T["设备等级"]["choices"]==["标准","高配"] and T["使用人"]["kind"]=="search" and T["数量"]["required"] and "小计（元）" not in T and "only in some cases" not in v,v; time.sleep(.3); assert not any(x for x in o.held().values() if isinstance(x,str) and x!="0"),o.held()
+        r=h.do({"goal":"填好，不要提交。","values":V,"fill_only":True,"sources":["采购规定.md","纪要-甲.md"]}); time.sleep(.3); assert r["by"]=="program" and r["state"]=="done" and all(r["entered"].values()) and r["empty"]==["运输费用 (required)","备注"],r; assert not o.log and not wrong(o.form,o.held(),V),(wrong(o.form,o.held(),V),o.log)
+        r=h.do({"goal":"补填","values":{"运输费用":"70"},"fill_only":True}); time.sleep(.3); assert r["by"]=="program" and r["empty"]==["备注"] and not wrong(o.form,o.held(),{**V,"运输费用":"70"}),r
+        r=h.do({"goal":"补填","values":{"名字":"甲","备注":"急"},"fill_only":True}); assert r["state"]=="stuck" and "called: 名字." in r["why"] and "采购明细 # 数量" in r["why"] and r["entered"]=={"名字":False,"备注":True},r
+        r=h.do({"goal":"补填","values":{"采购总金额":"9"},"fill_only":True}); assert r["state"]=="stuck" and "leave out: 采购总金额" in r["why"] and "No field" not in r["why"],r
+        for a,b in (("首次采购","高配"),("追加采购","标准")):          # what was chosen can be chosen anew: the value a list shows lies over the list
+            r=h.do({"goal":"改","values":{"采购类型":a,"采购明细":[{"设备等级":b}]},"fill_only":True}); time.sleep(.3); g=o.held(); assert r["state"]=="done" and r["by"]=="program" and (g["采购类型"],g["采购明细"][0]["设备等级"])==(a,b),(r,g)
+        assert {"采购名称","采购明细 2 数量"}<={*h.holds()} and not {"运输费","采购总金额"}&{*h.holds()},h.holds()
+        v=h.view(); assert next(f for f in v["fields"] if f["name"]=="采购名称")["holds now"]=="交换机" and o.held()["采购名称"]=="交换机",v
+        h.go(o.url); h.do({"goal":"填","values":{"采购名称":"乙"},"fill_only":True,"sources":["采购规定.md","纪要-乙.md"]}); C=json.loads(b.read_text()) if (b:=h.book.path.with_name("forms.json")).exists() else 0
+        for c in C: c.pop("last")
+        b.write_text(json.dumps(C)); h.do({"goal":"填","values":{"采购理由":"丙"},"fill_only":True,"sources":["纪要-乙.md","纪要-丙.md"]}); assert json.loads(b.read_text())[0]["last"]==["纪要-丙.md"]; b.write_text(json.dumps([{**c,"last":["纪要-乙.md"]} for c in json.loads(b.read_text())]))
+    def two(h,o):
+        h.opened=lambda *a:1/0; v=h.view(); assert [*[x for k,x in v.items() if k.startswith("filled in from")][0].values()]==[["采购规定.md"],["纪要-乙.md"]],v; assert v["only in some cases"]==["原采购单号"] and next(f for f in v["fields"] if f["name"]=="采购类型")["choices"]==["首次采购","追加采购"],v
+    on(1,B_,one); on(2,B_,two)
+def judge():
+    """The judge of talk.py: rows in any order, facts in free text, nothing that was not asked for; and a table that came as text."""
+    from approval import SAMPLE
+    from hand import spread
+    from talk import wrong, find
+    W={"采购名称":"甲","采购理由":{"has":["减少人工复核"]},"备注":{"any":1},"采购明细":[{"设备名称":{"has":["平板"]},"数量":"3"},{"设备名称":{"has":["屏幕"]},"数量":"5"}]}
+    H={"采购名称":"甲","采购理由":"为了减少人工复核。","备注":"x","采购明细":[{"设备名称":"屏幕","数量":"5","小计（元）":"9"},{"设备名称":"平板电脑","数量":"3"}],"采购总金额":"9"}
+    assert wrong(SAMPLE,H,W)==[]; assert len(wrong(SAMPLE,{**H,"运输费用":"20"},W))==1 and len(wrong(SAMPLE,{**H,"采购理由":"省事"},W))==1 and len(wrong(SAMPLE,{**H,"采购明细":H["采购明细"][:1]},W))==1 and len(wrong(SAMPLE,{**H,"采购明细":[{**H["采购明细"][0],"数量":"6"},H["采购明细"][1]]},W))==1
+    assert spread({"a":'[{"b":1},{"b":2}]',"c":["x","y"]})=={"a 1 b":"1","a 2 b":"2","c":"x, y"}; assert find({"甲.md":"运费 20 元","乙.md":"无"},"运费").startswith("甲.md"); x=find({f"纪要-{i}.md":"运费" for i in range(12)},"运费"); assert all(f"纪要-{i}.md" in x for i in range(12)) and "另外 4 个" in x,x
+def notes():
+    """What the user said is kept with the form: found again by another conversation and after the form was redesigned, changed and taken back only by its number, not mixed up with another form. Names of files are kept, words with data are not."""
+    from hand import source
+    f=new().path; o=Office(); q=Office(); X=[]
+    assert [source(x) for x in ("采购规定.md","补充-甲-2027-01-11.md（供应商定青石数码）","用户电话确认：远桥商贸运费 380 元","笔记","https://wiki.example.org/a?x=1","报价 v1.2 版","台账.csv, 第 3 行")]==["采购规定.md","补充-甲-2027-01-11.md",None,None,"https://wiki.example.org/a",None,"台账.csv"]
+    def on(url,g):
+        h=Hand(url,Book(f)); X.append(h)
+        try: return g(h)
+        finally: h.close()
+    T=lambda r:[x["text"] for x in r["notes"]]; get=lambda h:[x["text"] for k,v in h.view().items() if k.startswith("what the user said") for x in v]
+    def one(h):
+        assert not h.note("a rule")["kept"] and not h.noted(),"no form is open"; h.go(o.url+"#new"); assert not get(h); assert T(h.note("Put the name of the supplier into the note."))==["Put the name of the supplier into the note."]; assert h.note("put the name of the  supplier into the note.")["why"]=="It was noted already."
+        r=h.note("Put the date of the talk into the note instead."); assert not r["kept"] and len(r["notes"])==1 and "replaces" in r["why"],r; i=r["notes"][0]["id"]; assert not h.note("x",[i+7])["kept"]
+        r=h.note("Put the date of the talk into the note.",[i]); assert r["kept"] and T(r)==["Put the date of the talk into the note."],r; assert json.loads(f.with_name("notes.json").read_text())[0]["before"]==["Put the name of the supplier into the note."]
+        assert len(T(h.note("Never tick express.",[])))==2; assert len(T(h.note("Write amounts without a comma.",[],True)))==3
+    def two(h):
+        assert get(h)==["Write amounts without a comma."],h.view(); h.go(o.url+"#new"); assert len(get(h))==3; i=next(x["id"] for x in h.noted() if "express" in x["text"]); assert len(T(h.note("",[i])))==2 and not h.note("",[i])["kept"]
+    on(o.url+"#customers",one); on(q.url+"#expenses",two)
+    b,c=Book(f),Book(f); s=[{"press":["link","A"]}]; b.learn("a",s,{}); assert not c.all; c.fresh(); c.learn("b",s,{}); b.fresh(); assert {*b.all}=={"a","b"}
+    o.close(); q.close()
+def corrects():
+    """The user says it was wrong. A value that belongs into another field: the old way is dropped and the new one holds at once. A wrong value or an empty field: the next look warns. Data are not kept."""
+    import time
+    from approval import Approval, LIB
+    if not (LIB/"antd.min.css").exists(): return "SKIPPED: set APPROVAL_LIB, see approval.py"
+    b=new()
+    def on(g):
+        o=Approval(); h=None
+        try: h=Hand(o.url,b); return g(h,o)
+        finally: h and h.close(); o.close()
+    def job(h,v,*R):
+        h.__class__=type("H",(Hand,),{"loop":lambda h,t:setattr(l:=Hand.loop(h,t),"ask",lambda p,n,g=say(*R):g(l,p,n)) or l}); return h.do({"goal":"填好，不要提交。","skill":"buy","values":{"说明":v,"买什么":"屏幕"}})
+    bad=lambda v:lambda L:f"set {nid(L,'采购理由')} {v}\nset {nid(L,'采购名称')} 屏幕\n"
+    for v in ("先到先用","分两次送"):
+        r=on(lambda h,o:job(h,v,bad(v))); assert r["state"]=="done",r
+    assert r["learned"]=="ready" and b.all["buy"][0]["sure"]["entry|采购理由"]==2,b.all          # twice into the wrong field: the program takes it for right
+    def three(h,o):
+        r=job(h,"周五前送"); time.sleep(.3); assert r["by"]=="program" and o.held()["采购理由"]=="周五前送",r
+        r=h.do({"goal":"改正","skill":"buy","values":{"采购理由":"","备注":"周五前送"},"corrects":True}); time.sleep(.3); assert r["by"]=="program" and r["state"]=="done" and all(r["entered"].values()) and (o.held()["采购理由"],o.held()["备注"])==("","周五前送"),(r,o.held())
+        assert r["learned from the correction"]==[{"value":"说明","belongs into":"备注","not into":"采购理由"}],r
+        r=h.do({"goal":"改正","values":{"采购名称":"大屏幕","运输费用":"0"},"corrects":"the full name is needed"}); assert r["learned from the correction"]==[{"wrong value in":"采购名称"},{"left empty":"运输费用"}],r
+        h.do({"goal":"填","values":{"备注":"送到后先放前台，别送上楼","采购理由":"旧的坏了"},"fill_only":True}); r=h.do({"goal":"改正","values":{"备注":"青石数码","采购理由":"旧的坏了。东西送到后先放前台"},"corrects":"delivery"}); assert r["learned from the correction"]==[{"part of it belongs into":"采购理由","not into":"备注"}],r
+        r=h.do({"goal":"改","values":{"采购名称":"小屏幕"},"fill_only":True}); assert "learned from the correction" not in r,r
+    on(three)
+    def four(h,o):
+        r=job(h,"放前台"); time.sleep(.3); assert r["by"]=="program" and r["state"]=="done" and (o.held().get("采购理由") or "",o.held()["备注"])==("","放前台"),(r,o.held()); C=next(v for k,v in h.view().items() if k.startswith("the user corrected")); assert len(C)==4 and C[0]["belongs into"]=="备注" and C[1]["what"]==["the full name is needed"],C
+    on(four); t=b.path.read_text()+b.path.with_name("forms.json").read_text(); assert not any(x in t for x in ("周五前送","大屏幕","放前台","青石")),t
+ALL=[reads,judge,notes,corrects,approval,held,learns,once,faults,asks,lent,covered,left]
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception: return f.__name__,"FAILED",traceback.format_exc()[-2600:]
