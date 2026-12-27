@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="180" alt="Aladdone 标志：神灯冒出的烟变成一个对勾"></p>
+
 # Aladdone
 
 *Aladdin（阿拉丁）+ done（办好了）：你开口，它办好。*

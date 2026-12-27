@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/logo.svg" width="180" alt="Aladdone logo: a magic lamp whose smoke turns into a check mark"></p>
+
 # Aladdone
 
 *Aladdin + done: you say it, it gets done.*
