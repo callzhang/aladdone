@@ -4,7 +4,7 @@ live: newest frame -> short command text, each command runs as soon as its line 
 import argparse, json, os, re, statistics as st, sys, threading, time, httpx
 from pathlib import Path
 from desk import Desk, jpeg
-HERE=Path(__file__).parent; URL="http://127.0.0.1:8900/v1/chat/completions"
+HERE=Path(__file__).parent; URL=(os.environ.get("LLM_URL") or "http://127.0.0.1:8900/v1").rstrip("/")+"/chat/completions"; MODEL=os.environ.get("LLM_MODEL") or "qwen3.8-27b"
 def api_key(): return os.environ.get("LLM_API_KEY") or "none"         # the key of the model service; never stored in this folder
 H=httpx.Client(timeout=60,headers={"Authorization":"Bearer "+api_key()},trust_env=False)
 LIVE="""You operate a desktop from a live screen. Reply ONLY with commands, one per line, no prose:
@@ -18,7 +18,7 @@ TURN="""You operate a desktop. You get a screenshot each turn. Decide the next s
 X and Y are 0-1000 normalized screen coordinates."""
 CALLS=[]; BAD=[]
 def stream(system,task,im,think,cancel=None,width=None):
-    body={"model":"qwen3.8-27b","stream":True,"temperature":0,"max_tokens":2048 if think else 200,"chat_template_kwargs":{"enable_thinking":think},
+    body={"model":MODEL,"stream":True,"temperature":0,"max_tokens":2048 if think else 200,"chat_template_kwargs":{"enable_thinking":think},
       "messages":[{"role":"system","content":system+"\n\nTask: "+task},{"role":"user","content":[{"type":"image_url","image_url":{"url":jpeg(im,width)}}]}]}
     t=time.perf_counter(); first=None; n=0
     with H.stream("POST",URL,json=body) as r:

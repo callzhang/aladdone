@@ -17,7 +17,7 @@ import numpy as np
 from PIL import Image, ImageChops
 import micro
 from controls import Controls, PICK, PICK2, PICK3, BARE, short
-from micro import H, URL, LIVE, CALLS, BAD
+from micro import H, URL, MODEL, LIVE, CALLS, BAD
 KEYS={"enter":"Return","return":"Return","esc":"Escape","escape":"Escape","del":"Delete","delete":"Delete","backspace":"BackSpace","tab":"Tab","space":"space","home":"Home","end":"End","pageup":"Page_Up","page_up":"Page_Up","pagedown":"Page_Down","page_down":"Page_Down","up":"Up","down":"Down","left":"Left","right":"Right","insert":"Insert","menu":"Menu","control":"ctrl","ctrl":"ctrl","shift":"shift","alt":"alt","super":"super","minus":"minus","plus":"plus"}
 LIVE2=LIVE.replace("w          nothing to do on this frame","w          the task is completely finished").replace("If the target is not visible, emit w.","If the target is not visible, bring it into view.")
 assert LIVE2.count("finished")==1 and "bring it" in LIVE2
@@ -91,7 +91,7 @@ class DeltaLoop(micro.Loop):
         if s.ctl and s.HAND: c.insert(0,{"type":"text","text":s.ctl.text})          # after the picture the list spoils the coordinates the model gives
         elif s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
         if note: c.append({"type":"text","text":note})
-        body={"model":"qwen3.8-27b","stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":s.MOST,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task+s.extra},{"role":"user","content":c}]}
+        body={"model":MODEL,"stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":s.MOST,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task+s.extra},{"role":"user","content":c}]}
         t=time.perf_counter(); first=u=base=None
         with H.stream("POST",URL,json=body) as r:
             if r.status_code!=200: raise RuntimeError(r.read()[:300])

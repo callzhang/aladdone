@@ -8,6 +8,7 @@ import anyio
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from approval import Approval
+sys.path.insert(0,str(Path(__file__).parent.parent/"bench")); from micro import MODEL, URL
 HERE=Path(__file__).parent; bare=lambda t:re.sub(r"[\s,，]","",str(t)).lower()
 SYSTEM="""你是用户的工作助手，正在和用户长期对话。资料都在用户的资料夹里，用 find 搜、用 read 读。网页由“手”去操作（hand_ 开头的工具），你负责弄清楚该填什么。
 - 每个值都要有出处：聊天、笔记或资料。前后说法不一致时，以最新的为准，用户在聊天里说的优先。哪里都找不到的必填项不要编，也不要先填个数顶着，直接问用户；选填项没有依据就空着。必填项还空着、又说不清去哪找时，先按字段名、人名、文件名再搜一次，仍没有再问。
@@ -24,9 +25,9 @@ def find(shelf,words):
         if k: R.append((k+sum(w in n.lower() for w in W),n,[l for l in t.splitlines() if any(w in l.lower() for w in W)][:4]))
     R.sort(key=lambda x:-x[0]); return "\n".join(f"{n}\n"+"\n".join("   "+l[:120] for l in L) for _,n,L in R[:8])+(f"\n另外 {len(R)-8} 个文件也有，只列名字："+"、".join(n for _,n,_ in R[8:48]) if R[8:] else "") or "没有找到。"
 def model(M,T):
-    b={"model":"qwen3.8-27b","messages":M,"tools":[{"type":"function","function":t} for t in T],"temperature":0,"max_tokens":6000,"chat_template_kwargs":{"enable_thinking":True}}
+    b={"model":MODEL,"messages":M,"tools":[{"type":"function","function":t} for t in T],"temperature":0,"max_tokens":6000,"chat_template_kwargs":{"enable_thinking":True}}
     for n in range(4):
-        try: r=json.load(urllib.request.urlopen(urllib.request.Request("http://127.0.0.1:8900/v1/chat/completions",json.dumps(b).encode(),{"Content-Type":"application/json","Authorization":"Bearer "+os.environ["LLM_API_KEY"]}),timeout=180)); return r["choices"][0]["message"],r["usage"]
+        try: r=json.load(urllib.request.urlopen(urllib.request.Request(URL,json.dumps(b).encode(),{"Content-Type":"application/json","Authorization":"Bearer "+os.environ["LLM_API_KEY"]}),timeout=180)); return r["choices"][0]["message"],r["usage"]
         except OSError:
             if n==3: raise
             time.sleep(3*n+2)
