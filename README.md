@@ -21,7 +21,7 @@ It is **not** a better general desktop agent. On desktop tasks it had never seen
 
 ## Quick start
 
-Written and used on Ubuntu 24.04 with Python 3.13. The hand brings its own private screen, so the machine needs no desktop.
+Written on Ubuntu 24.04 with Python 3.13; the steps below were followed from a fresh clone with Ubuntu's own Python 3.12, and all checks passed there. The hand brings its own private screen, so the machine needs no desktop.
 
 ```bash
 sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv

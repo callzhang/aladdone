@@ -21,7 +21,7 @@
 
 ## 安装
 
-在 Ubuntu 24.04、Python 3.13 上开发和使用。“手”自带一个看不见的屏幕，机器上不需要桌面。
+在 Ubuntu 24.04、Python 3.13 上开发；下面的步骤用系统自带的 Python 3.12 从全新克隆走过一遍，检查全部通过。“手”自带一个看不见的屏幕，机器上不需要桌面。
 
 ```bash
 sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv

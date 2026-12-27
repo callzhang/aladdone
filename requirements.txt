@@ -1,4 +1,5 @@
-# What the hand needs. Tried with Python 3.13 and mcp 1.28, httpx 0.28, numpy 2.4, Pillow 12.2, websockets 16.0.
+# What the hand needs. Tried with Python 3.13 and mcp 1.28, httpx 0.28, numpy 2.4, Pillow 12.2, websockets 16.0,
+# and with Python 3.12 and mcp 1.30, httpx 0.29, numpy 2.5, Pillow 13.0, websockets 17.4.
 mcp>=1.28,<2
 httpx
 numpy
