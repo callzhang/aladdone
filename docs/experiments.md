@@ -1,6 +1,6 @@
 # Experiments
 
-The project began with a question: can a **local Qwen model** drive a desktop from a live screen, in the way of Skydive? This page holds all experiments and their results, newest part first; the [README](../README.md) has the short version. File names are relative to the root of the repository. The model (`qwen3.8-27b`, 27B, on one RTX 5090) is used as it is; everything here is about the program around it.
+Aladdone, called computer-use-streaming until 27 December 2026, began with a question: can a **local Qwen model** drive a desktop from a live screen, in the way of Skydive? This page holds all experiments and their results, newest part first; the [README](../README.md) has the short version. File names are relative to the root of the repository. The model (`qwen3.8-27b`, 27B, on one RTX 5090) is used as it is; everything here is about the program around it.
 
 ## The hand: lent to a conversation, faster with every repeat
 

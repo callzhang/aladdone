@@ -1,6 +1,8 @@
-# computer-use-streaming
+# Aladdone
 
-**给你正在用的 AI 对话，配一只会填网页的“手”。** 它替 Claude Code（或其他支持 MCP 的程序）填网页表单，填完把页面上真实的内容读回来，绝不自己点“提交”；同一种表单填得越多，花的 token 越少。
+*Aladdin（阿拉丁）+ done（办好了）：你开口，它办好。*
+
+**给你正在用的 AI 对话，配一只会填网页的“手”。** Aladdone 替 Claude Code（或其他支持 MCP 的程序）填网页表单，填完把页面上真实的内容读回来，绝不自己点“提交”；同一种表单填得越多，花的 token 越少。
 
 [English](README.md) · [和 Skydive 等项目对比](#对比) · [全部实验（英文）](docs/experiments.md)
 
@@ -26,8 +28,8 @@
 ```bash
 sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 # 另外需要 Google Chrome：https://www.google.com/chrome
-git clone https://github.com/callzhang/computer-use-streaming.git
-cd computer-use-streaming
+git clone https://github.com/callzhang/aladdone.git
+cd aladdone
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
@@ -70,7 +72,7 @@ python3 hand/office.py --port 8123
 
 | | 接在现有对话里，模型随你选 | 边用边学，按栏记 | 从对话里的纠正学 | 重复时不用模型 | 重复时的 token | 逐栏读回核对 | 提交前停下 |
 |---|---|---|---|---|---|---|---|
-| **本项目** | **能**（MCP） | **能** | **能** | **能**，限学会的栏位 | **自己往下降**，[有实测](#实测) | 能 | 能，除非任务点名允许 |
+| **Aladdone** | **能**（MCP） | **能** | **能** | **能**，限学会的栏位 | **自己往下降**，[有实测](#实测) | 能 | 能，除非任务点名允许 |
 | Playwright MCP | 能（MCP） | 不能 | 不能 | 不能 | 两次任务之间什么都不留 | 要模型自己看 | 不能 |
 | Munim | 能（MCP） | – | – | 要先录制 | – | 能 | 可按网站设成先问 |
 | Cua Driver | 能（MCP） | – | – | – ¹ | – | 会报告操作是否生效 | – |
@@ -83,7 +85,7 @@ python3 hand/office.py --port 8123
 
 | | 系统 | 桌面程序 | 用你自己的登录 |
 |---|---|---|---|
-| **本项目** | **只有 Linux** | **不能** | **还不能** |
+| **Aladdone** | **只有 Linux** | **不能** | **还不能** |
 | Playwright MCP | 全部 | 不能 | 能 |
 | Munim、Cua Driver | 全部 | 能 | 能 |
 | OpenSkydive（Mars） | macOS、Windows | 能 | 未核实 |

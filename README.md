@@ -1,6 +1,8 @@
-# computer-use-streaming
+# Aladdone
 
-**A hand for the AI conversation you already have.** It fills in web forms for Claude Code (or any other MCP client), reads back what is really in the page, never presses "submit" on its own, and needs fewer tokens the more often it does the same kind of form.
+*Aladdin + done: you say it, it gets done.*
+
+**A hand for the AI conversation you already have.** Aladdone fills in web forms for Claude Code (or any other MCP client), reads back what is really in the page, never presses "submit" on its own, and needs fewer tokens the more often it does the same kind of form.
 
 [中文说明](README.zh-CN.md) · [Comparison with Skydive and others](#how-it-compares) · [All experiments](docs/experiments.md)
 
@@ -26,8 +28,8 @@ Written on Ubuntu 24.04 with Python 3.13; the steps below were followed from a f
 ```bash
 sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 # and Google Chrome: https://www.google.com/chrome
-git clone https://github.com/callzhang/computer-use-streaming.git
-cd computer-use-streaming
+git clone https://github.com/callzhang/aladdone.git
+cd aladdone
 python3 -m venv .venv
 .venv/bin/pip install -r requirements.txt
 ```
@@ -89,7 +91,7 @@ With tools that could take its place: a conversation calls them to work with web
 
 | | works inside a conversation you already have, with the model of your choice | learns while in use, field by field | learns from corrections in the chat | repeats without a model | tokens when repeated | reads every field back | stops before "submit" |
 |---|---|---|---|---|---|---|---|
-| **this project** | **yes** (MCP) | **yes** | **yes** | **yes**, for the fields it has learned | **fall by themselves**, [measured](#measured) | yes | yes, unless the job allows it |
+| **Aladdone** | **yes** (MCP) | **yes** | **yes** | **yes**, for the fields it has learned | **fall by themselves**, [measured](#measured) | yes | yes, unless the job allows it |
 | Playwright MCP | yes (MCP) | no | no | no | it keeps nothing between jobs | the model has to look | no |
 | Munim | yes (MCP) | – | – | after recording it | – | yes | can ask, per site |
 | Cua Driver | yes (MCP) | – | – | – ¹ | – | says whether an action took effect | – |
@@ -102,7 +104,7 @@ With tools that could take its place: a conversation calls them to work with web
 
 | | systems | desktop programs | your own logins |
 |---|---|---|---|
-| **this project** | **Linux only** | **no** | **not yet** |
+| **Aladdone** | **Linux only** | **no** | **not yet** |
 | Playwright MCP | all | no | yes |
 | Munim, Cua Driver | all | yes | yes |
 | OpenSkydive (Mars) | macOS, Windows | yes | not checked |
