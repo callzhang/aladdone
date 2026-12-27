@@ -8,13 +8,14 @@ inspectfull  the same, but the whole screen is enlarged, which is what Skydive's
 auto   skip; the harness picks per screen: 960x540 plus the app's list of controls if that list can be trusted (controls.py); an app without usable positions is used through its own actions;
        autocheck2: as autocheck, with the general improvements: a command that cannot be carried out stops the rest of the reply and the model is told why; typed text is
        checked and typed again if letters came out of order; cells off the screen can be reached; commands o (open) and s (select); the words of a dialog are read; w only means finished;
+       autocheck3: as autocheck2, with the rest of the mouse: r (right click), a (ctrl+click), d (drag), scroll; buttons stay down for a moment; places of menu items put right;
        autocheck-nopar: as autocheck, but without the paragraphs of a text document in the list;
        autocheck: after each step the model is also told what really changed; else the screen enlarged as in up"""
 import argparse, base64, io, json, os, random, re, threading, time, urllib.request
 import numpy as np
 from PIL import Image, ImageChops
 import micro
-from controls import Controls, PICK, PICK2, short
+from controls import Controls, PICK, PICK2, PICK3, BARE, short
 from micro import H, URL, LIVE, CALLS, BAD
 KEYS={"enter":"Return","return":"Return","esc":"Escape","escape":"Escape","del":"Delete","delete":"Delete","backspace":"BackSpace","tab":"Tab","space":"space","home":"Home","end":"End","pageup":"Page_Up","page_up":"Page_Up","pagedown":"Page_Down","page_down":"Page_Down","up":"Up","down":"Down","left":"Left","right":"Right","insert":"Insert","menu":"Menu","control":"ctrl","ctrl":"ctrl","shift":"shift","alt":"alt","super":"super","minus":"minus","plus":"plus"}
 LIVE2=LIVE.replace("w          nothing to do on this frame","w          the task is completely finished").replace("If the target is not visible, emit w.","If the target is not visible, bring it into view.")
@@ -76,9 +77,9 @@ class Quiet:
         return any(n>1 for t,n in s.t if a-.05<=t<=b+.05)
 class DeltaLoop(micro.Loop):
     prev=None; force=True; seen=-1; NONCE=0; shown=[]; beats=0; history=None; until=float("inf"); zoom=None; looks=0; outs=0; ctl=None; reader=None; log=None; PACE=0; used=(); chain=False; last=None; reps=0; did=False; fin=False; opened=""; same=0; note=""; skipped=None; report=""; reports=()
-    NEW=property(lambda s:s.mode=="autocheck2")
+    NEW=property(lambda s:s.mode in("autocheck2","autocheck3")); MOUSE=property(lambda s:s.mode=="autocheck3")
     def rules(s):
-        if s.NEW: return (LIVE2.replace("t TEXT ",PICK2+"\nt TEXT ") if s.ctl else LIVE2)+"\nReply with command lines only, never with sentences."
+        if s.NEW: return (LIVE2.replace("t TEXT ",(PICK3 if s.MOUSE else PICK2)+"\nt TEXT ") if s.ctl else LIVE2.replace("t TEXT ",BARE+"\nt TEXT ") if s.MOUSE else LIVE2)+"\nReply with command lines only, never with sentences."
         return LIVE.replace("w          nothing",LOOK[s.mode]+"\nw          nothing")+WHEN[s.mode] if s.mode in LOOK else LIVE.replace("t TEXT ",PICK+"\nt TEXT ")+"\nReply with command lines only, never with sentences." if s.ctl else LIVE+("\nReply with command lines only, never with sentences." if s.history is not None else "")
     def ask(s,im,note,q=75):
         crop=bool(note)
@@ -124,9 +125,32 @@ class DeltaLoop(micro.Loop):
         """What a command points at: (position in 0-1000, name, key for the app's own action, text), or None. q: idN, pN, a cell address, or X Y"""
         if m:=re.fullmatch(r"(\d+)[ ,]+(\d+)",q): return ((int(m[1]),int(m[2])),f"at {m[1]} {m[2]} of the full screen",None,"")
         h=s.ctl and (s.ctl.at.get(q.upper().lstrip("#")) or s.ctl.at.get("ID"+q)); return h and (h[0] and (h[0][0]/s.d.W*1000,h[0][1]/s.d.H*1000),h[1],*(h+(None,""))[2:4])
+    def mouse(s,l):
+        """The mouse commands of autocheck3. True if the line has been dealt with."""
+        d=s.d; m=re.fullmatch(r"(r|a|d|scroll)\s+(.+)",l)
+        if not m: return
+        k,q=m.groups(); px=lambda h:(h[0][0]*d.W/1000,h[0][1]*d.H/1000)
+        if k=="scroll":
+            m=re.fullmatch(r"(.*?)\s*\b(up|down|left|right)\b\s*(\d+)?",q); h=m and (s.spot(m[1].strip()) if m[1].strip() else ((500,500),"","",""))
+            if not (h and h[0]): s.fail(f'"{l}" was not carried out: say scroll down 5, or scroll X Y down 5.'); return True
+            return s.did_mouse(lambda:d.wheel(*px(h),m[2],min(30,int(m[3] or 5))),f"scrolled {m[2]}"+(f" over {h[1]}" if h[1] else ""))
+        T=[x for x in re.findall(r"\d+[ ,]+\d+(?![\w])|#?[A-Za-z]+\d+|\d+",q.replace("->"," "))]; H=[s.spot(x.strip()) for x in T]; no=next((t for t,h in zip(T,H) if not h),None)
+        if not T or no: s.fail(f'"{l}" was not carried out: {no or q} is not on the list of controls.'); return True
+        if k=="d":
+            if len(H)!=2 or not all(h[0] for h in H): s.fail(f'"{l}" was not carried out: a drag needs two places on the screen; give both as X Y if they are not on the list.'); return True
+            return s.did_mouse(lambda:d.pull(*map(px,H)),f"dragged {H[0][1]} to {H[1][1]}")
+        if k=="r":
+            h=H[0]; s.did_mouse((lambda:d.click(*px(h),3)) if h[0] else lambda:s.reader.menu(h[2]) or s.fail(f"The harness could not right click {h[1]}."),f"right clicked {h[1]}")
+            s.opened='menu "right click"'; s.skipped=s.skipped or []; return True          # the menu's items get their numbers with the next look
+        for h in H:
+            if s.skipped is None: s.did_mouse((lambda:d.with_key("ctrl",lambda:d.click(*px(h)))) if h[0] else lambda:s.reader.add(h[2]) or s.fail(f"The harness could not add {h[1]} to the selection."),f"added {h[1]} to the selection")
+        return True
+    def did_mouse(s,f,said):
+        s.acts+=1; s.first=s.first or time.time(); s.chain and s.pace(); s.chain=True; s.before=s.d.grab().tobytes(); s.opened=""; f(); s.history.append(said); return True
     def more(s,l):
         """The commands and checks of autocheck2. True if the line has been dealt with."""
         d=s.d
+        if s.MOUSE and s.mouse(l): return True
         if l.startswith("t ") and s.opened.startswith('menu "'): s.fail(f"{s.opened} is open now; text cannot be typed into it. Choose an item of it."); return True
         if m:=re.fullmatch(r"k\s+(.+)",l):
             p=[KEYS.get(x.lower(),x if re.fullmatch(r"F\d+",x) or len(x)>1 else x.lower()) for x in re.split(r"\s*\+\s*",m[1].strip())]
@@ -162,13 +186,14 @@ class DeltaLoop(micro.Loop):
             a,b=(x and s.spot(x) for x in m.groups())
             if a and not m[2]:
                 s.act("c" if a[0] else "a",a[0] or a[2],a[1])
-                if s.skipped is None and a[1].startswith(('box "','field "','text "','drop-down "')): s.pace(); s.act("k","ctrl+a")
+                if s.skipped is None and a[1].startswith(('box "','field "','text "','drop-down "')+(('spin button "',) if s.MOUSE else ())): s.pace(); s.act("k","ctrl+a")
             elif a and b and a[0] and b[0]: s.acts+=1; s.chain and s.pace(); s.before=d.grab().tobytes(); s.chain=True; d.drag(*((x[0][0]*d.W/1000,x[0][1]*d.H/1000) for x in (a,b))); s.history.append(f"selected from {a[1]} to {b[1]}")
             else: s.fail(f'"{l}" was not carried out: both ends must be on the screen.')
             return True
         if re.fullmatch(r"c\s+(\d+)",l) and not s.spot(l[1:].strip()): s.fail(f"{l[1:].strip()} is not on the list of controls."); return True
     def step(s):
         d=s.d; zoom,s.zoom=s.zoom,None; s.last=None
+        if s.MOUSE: d.HOLD=.03
         if s.PACE and s.chain: s.pace()          # let the app finish answering before the next look
         if s.mode=="full": time.sleep(.03)       # fixed repaint wait; the other modes watch for the change instead
         im=d.grab(); v=s.ver
@@ -191,7 +216,7 @@ class DeltaLoop(micro.Loop):
             pic=im.crop(zoom).resize((round((r-l)*z),round((b-t)*z)),Image.LANCZOS); note=ZNOTE.format("area" if s.mode=="inspect" else "screen")
         elif place: note=NOTE
         elif s.mode.startswith("auto"):          # autopos: as auto, but never through the app's own actions
-            s.reader=s.reader or Controls(d); s.reader.DIRECT=s.mode!="autopos"; s.reader.PARAS=s.mode!="autocheck-nopar"; s.reader.NEW=s.NEW; s.reader.idle=not s.history; s.reader.did=(s.history or [""])[-1]; s.reader.wrote=next((x[7:-1] for x in reversed(s.history or []) if x.startswith("typed ")),""); s.ctl=s.reader.read(); note=None
+            s.reader=s.reader or Controls(d); s.reader.DIRECT=s.mode!="autopos"; s.reader.PARAS=s.mode!="autocheck-nopar"; s.reader.NEW=s.NEW; s.reader.MOUSE=s.MOUSE; s.reader.idle=not s.history; s.reader.did=(s.history or [""])[-1]; s.reader.wrote=next((x[7:-1] for x in reversed(s.history or []) if x.startswith("typed ")),""); s.ctl=s.reader.read(); note=None
             if s.NEW and s.same==3: s.ctl=None; note="Your last replies changed nothing. This is the same screen, enlarged and without the list of controls. Look at it anew and do something else."         # another view, as the same input gives the same reply
             s.report=s.reader.check(s.did,s.fin if s.NEW else not s.did,s.task,s.note) if s.mode.startswith("autocheck") else ""; s.reports=[*s.reports,s.report]; pic=im.resize((960,540) if s.ctl else SIZE["up"],Image.BILINEAR if s.ctl else Image.LANCZOS)
         else: pic,note=im.resize(SIZE.get(s.mode,(960,540)),Image.LANCZOS if SIZE.get(s.mode,(0,0))[0]>im.width else Image.BILINEAR),None

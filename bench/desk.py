@@ -44,8 +44,35 @@ class Desk:
         b=C.string_at(im.data,im.bpl*im.h); X.XDestroyImage(p)
         return Image.frombuffer("RGB",(s.W,s.H),b,"raw","BGRX",0,1)
     def move(s,x,y): T.XTestFakeMotionEvent(s.d,-1,int(x),int(y),C.c_ulong(0)); X.XFlush(s.d)
-    def click(s,x,y):
-        s.move(x,y); T.XTestFakeButtonEvent(s.d,1,1,C.c_ulong(0)); T.XTestFakeButtonEvent(s.d,1,0,C.c_ulong(0)); X.XFlush(s.d)
+    HOLD=0           # seconds a mouse button stays down; with 0 some LibreOffice buttons do not notice the click
+    def button(s,b,down): T.XTestFakeButtonEvent(s.d,b,down,C.c_ulong(0)); X.XFlush(s.d)
+    def click(s,x,y,b=1):
+        s.move(x,y); s.button(b,1); s.HOLD and time.sleep(s.HOLD); s.button(b,0)
+    def with_key(s,k,f):
+        """Do f while key k is held down."""
+        e={**os.environ,"DISPLAY":s.name}; subprocess.run(["xdotool","keydown",k],env=e)
+        try: f(); time.sleep(.05)
+        finally: subprocess.run(["xdotool","keyup",k],env=e)
+    def answers(s,last,most,quiet=.08):
+        """Wait until the screen has changed from last and then rested for a moment, at most so long. Returns the new screen."""
+        t=q=time.time(); n0=last; moved=False
+        while time.time()-t<most:
+            n=s.grab().tobytes()
+            if n!=n0: n0,q,moved=n,time.time(),True
+            elif moved and time.time()-q>quiet: break
+            time.sleep(.02)
+        return n0
+    def pull(s,a,b,steps=12):
+        """Drag with the button held down from a to b. A busy app is given time: first until it shows that something is being dragged, then until it has followed."""
+        s.move(*a); time.sleep(.05); n=s.grab().tobytes(); s.button(1,1); time.sleep(.12); r=((b[0]-a[0])**2+(b[1]-a[1])**2)**.5 or 1; f=min(1,16/r); at=lambda k:s.move(a[0]+(b[0]-a[0])*k,a[1]+(b[1]-a[1])*k)
+        at(f/2); time.sleep(.03); at(f); n=s.answers(n,1.2)
+        for i in range(1,steps+1): at(f+(1-f)*i/steps); time.sleep(.025)
+        n=s.answers(n,.8,.12)
+        for k in (2,1,0): s.move(b[0]+k,b[1]); time.sleep(.04)          # a drop is taken only where the pointer has just moved
+        time.sleep(.06); s.button(1,0)
+    def wheel(s,x,y,way,n):
+        s.move(x,y); time.sleep(.03); b={"up":4,"down":5,"left":6,"right":7}[way]
+        for _ in range(n): s.button(b,1); s.button(b,0); time.sleep(.02)
     def drag(s,a,b):
         """Click at a, then shift+click at b: everything between is selected."""
         s.click(*a); time.sleep(.15); e={**os.environ,"DISPLAY":s.name}; subprocess.run(["xdotool","keydown","shift"],env=e); s.click(*b); time.sleep(.05); subprocess.run(["xdotool","keyup","shift"],env=e)

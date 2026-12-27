@@ -1,12 +1,12 @@
 """Checks for the general improvements of mode autocheck2 (no GPU): scripted replies in real apps. Run: python test_general.py [name ...]"""
-import random, sys, time, traceback
+import os, random, sys, time, traceback
 from concurrent.futures import ThreadPoolExecutor
 import newtasks
 from apptask import APP, PARA
 from delta import DeltaLoop
 def loop(app,kind,*replies,setup=None):
     """Run the loop with these replies instead of the model. Returns the loop, the app and what the model was told before each reply."""
-    a=APP[app](); a.task=a.make(random.Random("g1"),kind); d=a.open(); L=DeltaLoop(d,"autocheck2",a.task); L.PACE=.5; L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; told=[]; R=iter(replies)
+    a=APP[app](); a.task=a.make(random.Random("g1"),kind); d=a.open(); L=DeltaLoop(d,os.environ.get("MODE","autocheck2"),a.task); L.PACE=.5; L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; told=[]; R=iter(replies)
     def ask(pic,note): told.append((L.ctl.text if L.ctl else "",L.report)); r=next(R); yield r(L,a) if callable(r) else r
     L.ask=ask; setup and setup(L,a)
     try:
@@ -72,6 +72,7 @@ ALL=[whole_row,unconfirmed,selected_already,wrong_column,only_selected,replace,s
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception as e: return f.__name__,"FAILED",(repr(e) if isinstance(e,AssertionError) else traceback.format_exc())[-1500:]
-with ThreadPoolExecutor(4) as ex: R=list(ex.map(run,[f for f in ALL if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
-for n,s,x in R: print("==",n,s,x or "")
-print("all checks passed" if all(s=="ok" for _,s,_ in R) else "SOME FAILED")
+if __name__=="__main__":
+    with ThreadPoolExecutor(4) as ex: R=list(ex.map(run,[f for f in ALL if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+    for n,s,x in R: print("==",n,s,x or "")
+    print("all checks passed" if all(s=="ok" for _,s,_ in R) else "SOME FAILED")

@@ -1,5 +1,5 @@
 """The same tasks for our loop and three open-source projects, one fresh private desktop per task, same model, same judge.
-usage: rivals.py [--set main|new|new2|weak|pilot] [--who ours,ours2,opensky,deskdive,osworld] [--out rivals.jsonl] [--first 60] [--gate 2]     needs RIVALS=<folder with opensky/ deskdive/ osworld/>, QWEN_TOKENIZER=<tokenizer.json of the model>, LLM_API_KEY
+usage: rivals.py [--set main|new|new2|new3|weak|pilot] [--who ours,ours2,ours3,opensky,deskdive,osworld] [--out rivals.jsonl] [--first 60] [--gate 2]     needs RIVALS=<folder with opensky/ deskdive/ osworld/>, QWEN_TOKENIZER=<tokenizer.json of the model>, LLM_API_KEY
 Each project runs behind bubblewrap: it can write only to the test desktop's own folder, does not see /home, and has no network except the meter below.
 The meter passes requests to the local gateway, adds the key (the projects never see it), turns Qwen's thinking off for everyone and counts tokens, pictures and time."""
 import argparse, base64, io, json, os, random, signal, shutil, socketserver, subprocess, sys, threading, time
@@ -9,7 +9,7 @@ from pathlib import Path
 import httpx
 from PIL import Image
 from tokenizers import Tokenizer
-import apptask, newtasks, newtasks2
+import apptask, newtasks, newtasks2, newtasks3
 from micro import api_key
 HERE=Path(__file__).parent; R=Path(os.environ.get("RIVALS","rivals")).resolve(); PY=sys.prefix; NODE=str(Path(shutil.which("node") or "/usr/bin/node").resolve()); LOGLEN=1500; LIMIT=150; CALLS=40; FAIR=os.environ.get("FAIR","1")=="1"
 TOK=Tokenizer.from_file(os.environ["QWEN_TOKENIZER"])          # tokenizer.json of the served model
@@ -105,7 +105,7 @@ def rival(who,app,kind,seed,gate):
     finally:
         if m: m.shutdown(); m.server_close()
         d.close()
-def ours(app,kind,seed,gate,who="ours"): return {**apptask.one(app,kind,"autocheck2" if who=="ours2" else "autocheck",seed,gate,limit=LIMIT,calls=CALLS),"mode":who}        # ours2: with the general improvements
+def ours(app,kind,seed,gate,who="ours"): return {**apptask.one(app,kind,{"ours2":"autocheck2","ours3":"autocheck3"}.get(who,"autocheck"),seed,gate,limit=LIMIT,calls=CALLS),"mode":who}        # ours2: with the general improvements; ours3: also with the rest of the mouse
 def plain(o):
     """The same with every dictionary key as text; a judge may use pairs as keys."""
     return {k if isinstance(k,str) else str(k):plain(v) for k,v in o.items()} if isinstance(o,dict) else [plain(v) for v in o] if isinstance(o,(list,tuple)) else o
@@ -113,7 +113,7 @@ def jobs(name,f):
     K=lambda x:[k for k in apptask.APP[x].kinds if k!="word"]; five=("calc","writer","impress","settings","files"); new=[(x,k) for x in newtasks.APP for k in newtasks.APP[x].kinds]
     if name=="main": return [(x,k,s) for x in five for k in K(x) for s in range(f,f+24//len(K(x)))]
     if name=="new": return [(x,k,s) for s in range(f,f+3) for x,k in new]
-    if name=="new2": return [(x,k,s) for s in range(f,f+3) for x in newtasks2.APP for k in newtasks2.APP[x].kinds]      # written by someone who did not see our program
+    if name in("new2","new3"): N={"new2":newtasks2,"new3":newtasks3}[name].APP; return [(x,k,s) for s in range(f,f+3) for x in N for k in N[x].kinds]      # written by someone who did not see our program
     if name=="weak": return [("writer","word",s) for s in range(f,f+3)]+[("editor",k,f) for k in apptask.Editor.kinds]      # known weak points of our loop
     if name=="dev": return [(x,k,s) for s in (f-9,f-8) for x in five for k in K(x)]
     return [(x,k,f-10) for x in five for k in K(x)[:2]]
@@ -122,7 +122,7 @@ def main():
     J=[(w,*j) for n in a.set.split(",") for j in jobs(n,a.first) for w in random.sample(W,len(W))]; path=HERE.parent/"results"/a.out; done={(r["mode"],r["app"],r["kind"],r["seed"]) for r in map(json.loads,open(path)) if "error" not in r} if path.exists() else set(); J=[j for j in J if j not in done]
     def go(j):
         for i in range(2):
-            try: r=ours(*j[1:],g,j[0]) if j[0] in("ours","ours2") else rival(*j,g); e=r.get("end",time.time()); return {**r,"load":load.mean(e-r["total_s"],e)}
+            try: r=ours(*j[1:],g,j[0]) if j[0].startswith("ours") else rival(*j,g); e=r.get("end",time.time()); return {**r,"load":load.mean(e-r["total_s"],e),"cpu_load":round(os.getloadavg()[0],1)}
             except Exception as e: r={"mode":j[0],"app":j[1],"kind":j[2],"seed":j[3],"error":repr(e)[:300]}
         return r
     with open(path,"a",buffering=1) as out, ThreadPoolExecutor(a.gate+2) as ex:

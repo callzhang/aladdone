@@ -5,12 +5,23 @@ PICK="c idN      left click a control of the list by its id, e.g. c id12; c G5 c
 PICK2=PICK.replace("c G5 clicks table cell G5","c G5 clicks table cell G5, also one that is not on the screen")+"""
 o idN      open an item, e.g. go into a folder (what a double click does); c only selects it, and keys such as ctrl+v still act in the folder that is shown; o X Y for a target that is not on the list
 s pN       select the whole text of paragraph pN to format, replace or delete it; s pN WORDS selects only these words of it; s A2 C5 selects these table cells and all between; s row 7 or s col B selects a whole row or column of a table (k ctrl+minus then takes it out; k Delete only empties the cells); s idN selects all text in a field or box, so that typing replaces it"""
+PICK3=PICK2+"""
+r T        right click T: opens the menu of what can be done with it; choose from that menu in your next reply
+a T        add T to what is selected (ctrl+click), after a c on the first item; several at once: a id4 id7 id9
+d T T2     drag T to T2 with the button held down
+scroll down 5   turn the mouse wheel (up, down, left or right) over the middle of the screen; scroll T down 5 over T
+           T is idN, a cell such as G5, or X Y"""
+BARE="""r X Y      right click: opens the menu of what can be done with it; choose from that menu in your next reply
+o X Y      double click
+a X Y      add an item to what is selected (ctrl+click)
+d X Y X2 Y2   drag from X Y to X2 Y2 with the button held down
+scroll X Y down 5   turn the mouse wheel (up, down, left or right) at X Y"""
 BOX={"PresentationTitle":"title","PresentationOutliner":"content","PresentationSubtitle":"subtitle","PresentationNotes":"notes"}       # the boxes of a slide layout
 SHORT={"push button":"button","toggle button":"toggle","check box":"checkbox","radio button":"radio","page tab":"tab","combo box":"drop-down","table column header":"column","column header":"column","check menu item":"menu item","radio menu item":"menu item","entry":"field"}
 MAX=150          # controls shown, as in Freefall
 class Listing:
     def __init__(s,text,at): s.text,s.at=text,at       # at: ID+number or cell address -> ((x,y) on the screen, name)
-def fix(items,apps):
+def fix(items,apps,mouse=False):
     """Until its first click LibreOffice reports toolbars, sheet tabs and cells too high by the height of its menu bar; then they are right.
     The sign: toolbar buttons that overlap the menu bar. Its side panel is always right. The menu bar is in the tree twice; the upper one is real."""
     if not any("soffice" in (a[0] or "") for a in apps): return items
@@ -20,9 +31,9 @@ def fix(items,apps):
     mb=max((x["box"][3] for x in top.values() if x["box"][1]==0),default=0)
     high=sum(x["role"] in ("push button","toggle button") and x["box"][1]<mb-5 for x in items)>3; out=[]
     for x in items:
-        if x["role"]=="menu" and top[x["name"]] is not x: continue
+        if x["role"]=="menu" and top[x["name"]] is not x and not (mouse and x["box"][2]-x["box"][0]>30+top[x["name"]]["box"][2]-top[x["name"]]["box"][0]): continue          # a menu inside an open menu may have the name of one in the bar
         l,t,r,b=x["box"]
-        if high and x["role"]!="menu" and (x["role"] in ("cell","page tab","box") or t<90): t+=mb; b+=mb
+        if high and x["role"]!="menu" and (x["role"] in ("cell","page tab","box") or t<90) and not (mouse and "menu" in x["role"]): t+=mb; b+=mb
         out.append({**x,"box":[l,t,r,b]})
     return out
 def judge(items,W,H,cut=False):
@@ -146,11 +157,12 @@ class Controls:
     DIRECT=True      # use such an app through its own actions instead of falling back to the enlarged screen
     def __init__(s,d): s.d=d; s.how=None; s.first=s.last=s.now=None; s.p=None; s.ms=0; s.why=None; s.until=0
     def ask(s,q,wait=3):
-        if not s.p or s.p.poll() is not None: s.p=subprocess.Popen(["/usr/bin/python3",str(Path(__file__).parent/"ax_reader.py")],env={**s.d.env,**({"AX_NEW":"1"} if s.NEW else {})},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
+        if not s.p or s.p.poll() is not None: s.p=subprocess.Popen(["/usr/bin/python3",str(Path(__file__).parent/"ax_reader.py")],env={**s.d.env,**({"AX_NEW":"2" if s.MOUSE else "1"} if s.NEW else {})},stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True)
         s.p.stdin.write(q+"\n"); s.p.stdin.flush()
         if not select.select([s.p.stdout],[],[],wait)[0]: s.close(); return None
         return json.loads(s.p.stdout.readline())
     NEW=False        # the general improvements of mode autocheck2
+    MOUSE=False      # mode autocheck3: right click, adding to a selection, dragging, the wheel
     pages=None; cells=None; grid=None; was={}; end=0; did=""; wrote=""; seen=None; idle=False; mute=False
     def raw(s):
         r=s.ask(f"{s.d.W} {s.d.H}")
@@ -200,6 +212,18 @@ class Controls:
         if i<0: return f'the paragraph does not contain "{words}"'
         s.use(k); r=s.ask(f"pick {k} {i} {i+len(words or text)}") or {}
         if not (r.get("ok") and r.get("focus")): return "the text could not be selected"
+    def add(s,k):
+        """ctrl+click without the pointer."""
+        r=s.ask(f"also {k}") or {}
+        for key in [] if r.get("focus") else ["Tab"]*14:
+            s.d.key(key); time.sleep(.06)
+            if (s.ask(f"in {k}") or {}).get("focus"): break
+        return bool(r.get("ok"))
+    def menu(s,k):
+        """Right click without the pointer: the item is selected, unless it is part of a selection already, and the menu key opened."""
+        r=s.ask(f"state {k}") or {}; ok=r.get("ok") and r.get("focus") or s.use(k).get("ok")
+        if ok: s.d.key("Menu")
+        return bool(ok)
     def use(s,k):
         """Act on control k of the last list without the pointer. A selected item or a field also needs the keyboard: the harness moves focus and checks."""
         r=s.ask(f"do {k}") or {"ok":False,"why":"no answer"}
@@ -217,7 +241,9 @@ class Controls:
     def read(s):
         t=time.time(); s.ms=0; s.now=None
         if t<s.until: return None
-        r=s.raw() or {"items":[],"apps":[],"cut":True}; s.now=r if r["items"] and not r.get("cut") else None; items=fix(r["items"]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"]); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
+        r=s.raw() or {"items":[],"apps":[],"cut":True}; s.now=r if r["items"] and not r.get("cut") else None; items=fix(r["items"]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
+        if s.MOUSE:              # whether such an item is selected is known; that it also has the keyboard would only hide it
+            for x in items: x["foc"]=x.get("foc") and x["role"] not in("cell","list item")
         if s.why=="many controls at one position" and s.DIRECT and (x:=direct(items)): s.how="direct"; return s.said(write(x,s.d.W,s.d.H),r)
         s.how="positions"
         if s.why:
@@ -241,10 +267,10 @@ class Controls:
         t=t.strip(); s.page(r); I=r["items"]; D=r.get("doc") or []; low=lambda x:x.lower().replace("“",'"').replace("”",'"').replace("’","'").replace("\xa0"," ")
         if not t or r.get("cut") or not I: return
         for x in I:
-            if x.get("foc") and x["role"] in("entry","text"):
+            if x.get("foc") and x["role"] in(("entry","text","spin button") if s.MOUSE else ("entry","text")):
                 v=x.get("text","").strip()
                 if v==t or len(v)>=60: return
-                if t in v: return f'After you typed "{short(t)}", the field "{short(x["name"])}" contains "{short(v)}": text that was there before is still in it.'
+                if t in v: return f'After you typed "{short(t)}", the field "{short(x["name"])}" contains "{short(v)}": text that was there before is still in it.'+(" Select all of it first (s idN), then type again." if s.MOUSE else "")
         T=low(t)
         if any("cell" in x for x in I) or not D or any(T in low(v) for v in [p["text"] for p in D]+[x.get("text","") for x in I]+[x["name"] for x in I]): return
         if not late: s.still(.3); return s.arrived(t,again,True)         # a busy app may still be taking the letters

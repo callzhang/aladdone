@@ -10,6 +10,7 @@ OBJ=[]           # the objects behind the last read
 SEEN=[]          # the objects behind the last look
 TAB=[None]       # the last big table
 NEW=bool(os.environ.get("AX_NEW"))       # also read headings, formatting and selections (mode autocheck2)
+MOUSE=os.environ.get("AX_NEW")=="2"      # mode autocheck3: an item of a list counts as selected only when it is, not when it just has the keyboard
 LOOKS={"paragraph-style":"style","size":"text size","weight":"bold","style":"italic","underline":"underline","strikethrough":"strikethrough","fg-color":"text colour","bg-color":"background colour","family-name":"font","justification":"alignment","left-margin":"left indent"}
 def looks(o,most=12):
     """How a text looks: for each property the pieces of text and their values, neighbours with the same value joined."""
@@ -81,6 +82,12 @@ def do(k):
         if j!=n: s.deselect_child(j)
     if [j for j in chosen(p) if j!=n]: s.clear_selection()
     s.select_child(n); time.sleep(.05); c=chosen(p); return {"ok":c==[n],"how":"select","selected":len(c),"focus":inside(k)}
+def also(k):
+    """Add an item to what is selected, or take it out again, as ctrl+click does."""
+    o=OBJ[k]; p=o.get_parent(); s=p.get_selection_iface() if p else None; n=o.get_index_in_parent()
+    if not s: return {"ok":False,"why":"not an item of a list"}
+    a=chosen(p); (s.deselect_child if n in a else s.select_child)(n); time.sleep(.05); c=chosen(p); return {"ok":set(c)==set(a)^{n},"selected":len(c),"focus":inside(k)}
+def state(k): o=OBJ[k]; o.clear_cache_single() if hasattr(o,"clear_cache_single") else o.clear_cache(); return {"ok":o.get_state_set().contains(S.SELECTED),"focus":inside(k)}
 def inside(k):
     """Whether keys go to the text field, or for a selected item to its list."""
     o=OBJ[k]
@@ -90,13 +97,13 @@ def main(W,H,limit=1.5):
     out=[]; t0=time.time(); n=0; OBJ.clear(); top=[None,False]; doc=[]; page={}; more={}; say=[]; boxes=[]
     def add(o,role,st,**k):
         r=o.get_extents(Atspi.CoordType.SCREEN); name=(o.get_name() or "").strip()
-        if not name and role in("push button","toggle button","combo box","check box","entry","menu item","check menu item","radio menu item","button","switch"): name=label(o)
+        if not name and role in("push button","toggle button","combo box","check box","entry","menu item","check menu item","radio menu item","button","switch") or MOUSE and not name and role=="spin button": name=label(o)
         if role in("combo box","entry","text","spin button") and not k:          # a drop-down or field often has no name; its content tells what it is
             v=words(o)
             if not v and o.get_selection_iface() and (c:=o.get_selection_iface().get_selected_child(0)): v=c.get_name()
             k={"text":v or ""}
         if role=="text" and not name: return
-        if r.width>3 and r.height>3 and (name or k or role in("push button","toggle button")): out.append({"role":role,"name":name,"box":[r.x,r.y,r.x+r.width,r.y+r.height],"on":any(st.contains(x) for x in (S.PRESSED,S.CHECKED)),"sel":st.contains(S.SELECTED) or st.contains(S.FOCUSED),"off":not st.contains(S.SENSITIVE),"foc":st.contains(S.FOCUSED),"act":way(o,role,st),"active":top[0],"k":len(OBJ),**k}); OBJ.append(o)
+        if r.width>3 and r.height>3 and (name or k or role in("push button","toggle button")): out.append({"role":role,"name":name,"box":[r.x,r.y,r.x+r.width,r.y+r.height],"on":any(st.contains(x) for x in (S.PRESSED,S.CHECKED)),"sel":st.contains(S.SELECTED) or st.contains(S.FOCUSED) and not (MOUSE and not k and role in("cell","list item")),"off":not st.contains(S.SENSITIVE),"foc":st.contains(S.FOCUSED),"act":way(o,role,st),"active":top[0],"k":len(OBJ),**k}); OBJ.append(o)
     def table(o):
         t=o.get_table_iface(); c=o.get_component_iface(); b=c.get_extents(Atspi.CoordType.SCREEN); f=None
         for dx,dy in ((60,30),(120,60),(20,10)):          # first cell on screen
@@ -179,6 +186,6 @@ def look(w,h):
     try: return main(w,h)
     finally: SEEN[:]=OBJ; OBJ[:]=keep
 for l in sys.stdin:
-    try: r=put(*json.loads(l[4:])) if l.startswith("put ") else look(*map(int,l.split()[1:])) if l.startswith("look") else do(int(l.split()[1])) if l.startswith("do") else {"focus":inside(int(l.split()[1]))} if l.startswith("in") else pick((SEEN if l.startswith("seen") else OBJ)[int(l.split()[1])],int(l.split()[2]),int(l.split()[3])) if l.startswith(("pick","seen")) else cell(int(l.split()[1]),int(l.split()[2])) if l.startswith("cell") else main(*map(int,l.split()))
+    try: r=put(*json.loads(l[4:])) if l.startswith("put ") else look(*map(int,l.split()[1:])) if l.startswith("look") else also(int(l.split()[1])) if l.startswith("also") else state(int(l.split()[1])) if l.startswith("state") else do(int(l.split()[1])) if l.startswith("do") else {"focus":inside(int(l.split()[1]))} if l.startswith("in") else pick((SEEN if l.startswith("seen") else OBJ)[int(l.split()[1])],int(l.split()[2]),int(l.split()[3])) if l.startswith(("pick","seen")) else cell(int(l.split()[1]),int(l.split()[2])) if l.startswith("cell") else main(*map(int,l.split()))
     except Exception as e: r={"apps":[],"items":[],"error":repr(e)[:200],"ms":0,"ok":False,"focus":False}
     print(json.dumps(r),flush=True)
