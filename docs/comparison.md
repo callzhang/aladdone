@@ -10,6 +10,11 @@ Read on 27 December 2026. These projects change every day; if something is wrong
 | Opensky | Not found, neither in its README nor by searching its code. | `save workflow` and `learn workflow`: up to eight local commands with named inputs. What it learns from are its own actions, not typed values or coordinates. Asks before it sends, buys or deletes. | [commands](https://github.com/saadkamal/opensky/blob/main/docs/commands.md) |
 | DeskDive | Six tools over MCP; `workflow_v1` takes up to 12 steps from the agent at once. | Not found. Risky steps wait for a local confirmation that MCP cannot give. | [README](https://github.com/lymvista/DeskDive) |
 | MiniSkydive | MCP server and skill | "Computer memory" recalls what was on the screen by time. Repeating not found. | [README](https://github.com/MiG-NJU/MiniSkydive) |
+| Munim | MCP server | `start_recording` and `stop_recording` write `replay.json`, "so a run that worked can be run again". `browser_fill` "says whether the field now holds exactly that text". Rules allow, ask or block per app or site. | [README](https://github.com/munimtechnologies/munim-computer-use) |
+| Cua Driver | MCP over stdio | Actions report `confirmed`, `unverifiable` or `suspected_noop`. A recording is "evidence": "Before repeating any action, read the current window". | [tools](https://cua.ai/docs/cua-driver/reference/mcp-tools), [recording](https://github.com/trycua/cua/blob/main/libs/cua-driver/rust/Skills/cua-driver/RECORDING.md) |
+| OpenSkydive (Mars-CRM-Agent) | MCP, and a task interface "with confirmation gates" | Repeating and learning not found. Linux is planned. | [README](https://github.com/Mars-CRM-Agent/OpenSkydive) |
+| Shulu | MCP over stdio | "Work out a web task once, save it as a JSON recipe, then replay it in one call." Recipes marked as changing data do nothing without `confirm`. It does not repair a recipe when the site changes. | [README](https://github.com/sona-orbit/shulu), [site](https://sonaorbit.app/shulu/) |
+| Cohand | command line and skills | "Approval prompts are off by default." Repeating and learning not found. | [npm](https://www.npmjs.com/package/cohand) |
 | Playwright MCP | Yes; its README also points to a command line tool that needs fewer tokens. | Works on snapshots of the page that the agent reads. | [README](https://github.com/microsoft/playwright-mcp) |
 | browser-use | `browser-use --mcp` and `--cli-mcp`, can use the Chrome you have open | Cached scripts are described for its cloud. | [README](https://github.com/browser-use/browser-use), [cloud docs](https://docs.browser-use.com/cloud/agent/cache-script) |
 | workflow-use | Planned | Records once, replays with variables, falls back to browser-use. "Very early development". | [README](https://github.com/browser-use/workflow-use) |
@@ -28,6 +33,6 @@ Read on 27 December 2026. These projects change every day; if something is wrong
 | Penguin | 716 | 316 | 108 and 110 |
 | Foley | 938 | 52 | 0 and 17 |
 
-- **Freefall, MiniSkydive, browser-use, Skyvern, Stagehand**: not run by us, documentation only.
+- **Munim, Cua Driver, OpenSkydive, Shulu, Cohand, Freefall, MiniSkydive, browser-use, Skyvern, Stagehand**: not run by us, documentation only. So nothing here says that this project needs fewer tokens than they do.
 
 Measurements of Skydive or any of the others on repeated office forms would be very welcome.

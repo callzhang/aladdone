@@ -1,6 +1,6 @@
 # computer-use-streaming
 
-**A hand for the AI conversation you already have.** It fills in web forms for Claude Code (or any other MCP client), reads back what is really in the page, never presses "submit" on its own, and needs fewer tokens each time it does the same kind of form.
+**A hand for the AI conversation you already have.** It fills in web forms for Claude Code (or any other MCP client), reads back what is really in the page, never presses "submit" on its own, and needs fewer tokens the more often it does the same kind of form.
 
 [中文说明](README.zh-CN.md) · [Comparison with Skydive and others](#how-it-compares) · [All experiments](docs/experiments.md)
 
@@ -12,8 +12,8 @@
 
 You talk to your assistant as usual: "fill in the purchase request for the new team, do not send it". The assistant knows the background and finds the data in your files. The hand does the clicking.
 
-- **It borrows your conversation instead of starting a new one.** Context, files and judgement stay where they are. The hand gets one job and returns evidence.
-- **It gets better with use.** What went into which field, how the form behaves and what you said about it are kept in three small text files. A field that was right twice is filled in by the program, without a model.
+- **It borrows your conversation instead of starting a new one, whatever model that runs on.** Context, files and judgement stay where they are. The hand gets one job and returns evidence.
+- **It gets better and cheaper with use.** What went into which field, how the form behaves and what you said about it are kept in three small text files. A field that was right twice is filled in by the program, without a model.
 - **It learns from what you say in passing.** "You put the delivery instructions into the wrong field" is enough. It compares the form before and after the correction and keeps the difference. It does not ask you to approve every step.
 - **It says what it did, not what it thinks.** Every value is read back from the page. Buttons such as submit, send, pay or delete are pressed only if the job allows them by name.
 
@@ -83,26 +83,38 @@ The program can see that a value is in a field. It cannot see that the value is 
 
 ## How it compares
 
-Taken from the projects' own documentation on 27 December 2026; sources and details are in [docs/comparison.md](docs/comparison.md). "–" means that we did not find it there, not that it cannot be done.
+With tools that could take its place: a conversation calls them to work with web pages or a desktop. Skydive cannot be called that way and is listed because the project began with it. Taken from the projects' own documentation on 27 December 2026; sources and more projects are in [docs/comparison.md](docs/comparison.md). "–" means that we did not find it there, not that it cannot be done.
 
-| | made for | runs on | callable from a conversation (MCP) | repeats a job without a model | learns from your corrections | licence, price |
-|---|---|---|---|---|---|---|
-| **this project** | repeated web forms | Linux | yes | **yes; learned while in use, field by field** | **yes, from what you say in the chat** | Apache-2.0, free |
-| *whole desktop* | | | | | | |
-| OpenAI Skydive | live control by voice or text | macOS 26+, Windows | – (a separate session) | – ¹ | has a memory and custom instructions | paid ChatGPT plans |
-| Freefall | voice and screen agent | macOS; Windows, Linux in preview | yes | – | – | MIT, free |
-| Opensky | desktop by voice or text | macOS, Windows, Linux | – | yes; workflows of up to 8 steps that you save or have it learn | – | MIT, free |
-| DeskDive | desktop for coding agents | macOS, Windows, Linux | yes | – | – | Apache-2.0, free |
-| MiniSkydive | live control, research | macOS; others in preview | yes | – | – | Apache-2.0, free |
-| *web pages* | | | | | | |
-| Playwright MCP | giving an agent a browser | all | yes | no; the agent reads the page each time | no | Apache-2.0, free |
-| browser-use | web tasks in plain words | all | yes | – ² | – | MIT; its cloud is paid |
-| Skyvern | web workflows | all | yes | only scripts saved by earlier versions, self-hosted | – | AGPL-3.0; its cloud is paid |
-| Stagehand | library for developers | all | through its cloud | yes; version 3 on your machine, version 4 in its cloud | – | MIT; its cloud is paid |
+**What it is good at**
 
-<sub>¹ In the same app, Codex can turn a recording of you into a skill (Record & Replay, macOS). A model then follows the skill. ² Its sister project workflow-use replays recorded workflows and falls back to a model; it calls itself very early.</sub>
+| | works inside a conversation you already have, with the model of your choice | learns while in use, field by field | learns from corrections in the chat | repeats without a model | tokens when repeated | reads every field back | stops before "submit" |
+|---|---|---|---|---|---|---|---|
+| **this project** | **yes** (MCP) | **yes** | **yes** | **yes**, for the fields it has learned | **fall by themselves**, [measured](#measured) | yes | yes, unless the job allows it |
+| Playwright MCP | yes (MCP) | no | no | no | it keeps nothing between jobs | the model has to look | no |
+| Munim | yes (MCP) | – | – | after recording it | – | yes | can ask, per site |
+| Cua Driver | yes (MCP) | – | – | – ¹ | – | says whether an action took effect | – |
+| OpenSkydive (Mars) | yes (MCP) | – | – | – | – | – | its task interface asks |
+| Shulu | yes (MCP) | no, a recipe has to be saved | – | yes, saved recipes | – | checks the end result | yes, for recipes marked as changing data |
+| Cohand | yes (command line) | – | – | – | – | – | off unless you turn it on |
+| OpenAI Skydive | **no**, a session and a model of its own | – | has a memory; how it learns is not described | – | paid by time, not by token | – | yes |
 
-So being callable from a conversation is not special, and neither is repeating without a model. What we did not find elsewhere is the combination: it learns by itself while it is used, one field at a time, and from corrections made in the chat. What it lacks is just as clear: any other system than Linux, any program other than a browser, voice, and your own logins.
+**What it lacks**
+
+| | systems | desktop programs | your own logins |
+|---|---|---|---|
+| **this project** | **Linux only** | **no** | **not yet** |
+| Playwright MCP | all | no | yes |
+| Munim, Cua Driver | all | yes | yes |
+| OpenSkydive (Mars) | macOS, Windows | yes | not checked |
+| Shulu | macOS, Linux | no | yes, after signing in once |
+| Cohand | macOS, Linux | no | yes |
+| OpenAI Skydive | macOS, Windows | yes | not checked |
+
+<sub>¹ It records what was done, but its documentation says to read the window again and choose fresh targets before repeating anything.</sub>
+
+Working inside your conversation with any model sets it apart from Skydive, not from the other tools. Learning by itself, one field at a time and from what you say, is what we did not find in the documentation of these tools. Commercial assistants outside this list do advertise learning from corrections.
+
+**"The model of your choice", more exactly.** The conversation can use any model whose program speaks MCP; tried were Claude (in Claude Code) and Qwen3.8-27B. The hand itself needs no model for fields it can name; for the rest it asks a vision model behind an OpenAI-style service, of which only Qwen3.8-27B was tried.
 
 ## Measured
 
@@ -120,7 +132,16 @@ So being callable from a conversation is not special, and neither is repeating w
 
 Most of this saving is there from the first form on, because a program does the clicking; it does not come from learning. One form, one Claude model, few runs, on a machine that was busy with other work, so take the times as rough. Playwright MCP can do far more than fill in forms.
 
-**What learning adds.** The local model does the same kind of form ten times, with the data given:
+**The more often, the fewer tokens.** The same kind of form ten times in a row, data given, mean of three series (`results/forms.jsonl`):
+
+| tokens the hand needs | 1st | 2nd | 3rd to 8th | 9th and 10th |
+|---|---|---|---|---|
+| with memory | 15,529 | 14,568 | 2,189 to 2,869 | **0** |
+| without memory | 14,143 | 17,537 | 8,893 to 33,563 | 16,373 and 15,280 |
+
+It falls in steps, because a field is trusted once it was right twice. These are the hand's own tokens. A conversation that has to find the data in files still has to read them: there it went from 36,543 for the first form to 22,762 on average for the second to tenth, and did not fall further (without memory 31,160 and 37,922).
+
+**Over all ten forms:**
 
 | tokens per form | without memory | with memory | 10th time |
 |---|---|---|---|
