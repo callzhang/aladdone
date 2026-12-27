@@ -1,0 +1,30 @@
+360 tasks, 0 failed to run; answered by ['http://127.0.0.1:8002/v1']
+calc          enlarged x1.5      right 16/24  damaged  4  tokens/task   7724  /success   11587  tokens/call  2234  calls  3.5  median s  2.1  list in   0% of calls
+calc          chosen by harness  right 23/24  damaged  0  tokens/task   9793  /success   10218  tokens/call  3092  calls  3.2  median s  2.6  list in 100% of calls
+calc          chosen + check     right 24/24  damaged  0  tokens/task   9982  /success    9982  tokens/call  3152  calls  3.2  median s  2.9  list in 100% of calls
+writer        enlarged x1.5      right 11/24  damaged  0  tokens/task  12011  /success   26206  tokens/call  2252  calls  5.3  median s  2.8  list in   0% of calls
+writer        chosen by harness  right 14/24  damaged  5  tokens/task   5748  /success    9853  tokens/call  1483  calls  3.9  median s  1.6  list in 100% of calls
+writer        chosen + check     right 14/24  damaged  6  tokens/task   6867  /success   11771  tokens/call  1585  calls  4.3  median s  1.8  list in 100% of calls
+impress       enlarged x1.5      right 20/24  damaged  0  tokens/task   7117  /success    8540  tokens/call  2218  calls  3.2  median s  1.8  list in   0% of calls
+impress       chosen by harness  right 24/24  damaged  0  tokens/task   5926  /success    5926  tokens/call  1975  calls  3.0  median s  1.7  list in 100% of calls
+impress       chosen + check     right 23/24  damaged  0  tokens/task   6568  /success    6854  tokens/call  2047  calls  3.2  median s  1.8  list in 100% of calls
+settings      enlarged x1.5      right 18/24  damaged  0  tokens/task   9090  /success   12120  tokens/call  2226  calls  4.1  median s  2.6  list in   0% of calls
+settings      chosen by harness  right 24/24  damaged  0  tokens/task   6801  /success    6801  tokens/call  1360  calls  5.0  median s  2.1  list in 100% of calls
+settings      chosen + check     right 23/24  damaged  1  tokens/task   7772  /success    8110  tokens/call  1516  calls  5.1  median s  2.1  list in 100% of calls
+files         enlarged x1.5      right 12/24  damaged  5  tokens/task  11871  /success   23742  tokens/call  2243  calls  5.3  median s  3.4  list in   0% of calls
+files         chosen by harness  right 14/24  damaged  8  tokens/task   3967  /success    6801  tokens/call  1058  calls  3.8  median s  3.3  list in 100% of calls
+files         chosen + check     right 21/24  damaged  2  tokens/task   5904  /success    6748  tokens/call  1134  calls  5.2  median s  4.5  list in 100% of calls
+all with list enlarged x1.5      right 65/96  damaged  4  tokens/task   8986  /success   13271  tokens/call  2235  calls  4.0  median s  2.2  list in   0% of calls
+all with list chosen by harness  right 85/96  damaged  5  tokens/task   7067  /success    7981  tokens/call  1879  calls  3.8  median s  1.9  list in 100% of calls
+all with list chosen + check     right 84/96  damaged  7  tokens/task   7797  /success    8911  tokens/call  1970  calls  4.0  median s  2.1  list in 100% of calls
+ALL           enlarged x1.5      right 77/120 damaged  9  tokens/task   9563  /success   14903  tokens/call  2237  calls  4.3  median s  2.3  list in   0% of calls
+ALL           chosen by harness  right 99/120 damaged 13  tokens/task   6447  /success    7814  tokens/call  1715  calls  3.8  median s  2.2  list in 100% of calls
+ALL           chosen + check     right 105/120 damaged  9  tokens/task   7419  /success    8478  tokens/call  1763  calls  4.2  median s  2.5  list in 100% of calls
+ALL: only autocheck right 11, only auto right 5, sign test p=0.2101
+with list: only autocheck right 3, only auto right 4, sign test p=1.0000
+ALL: only autocheck right 33, only up right 5, sign test p=0.0000
+with list: only autocheck right 23, only up right 4, sign test p=0.0003
+ALL: only auto right 28, only up right 6, sign test p=0.0002
+with list: only auto right 24, only up right 4, sign test p=0.0002
+by kind (enlarged x1.5 / chosen by harness / chosen + check): calc-status 5/7/8 calc-amount 6/8/8 calc-centre 5/8/8 writer-centre 8/7/8 writer-numbered 1/6/5 writer-pagebreak 2/1/1 impress-title 8/8/8 impress-layout 6/8/8 impress-newslide 6/8/7 settings-home 4/8/7 settings-ask 8/8/8 settings-camera 6/8/8 files-trash 7/8/8 files-rename 0/0/6 files-folder 5/6/7
+list read, median ms 148 max 572

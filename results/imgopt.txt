@@ -1,0 +1,5 @@
+full JPEG 1280         tokens= 1051 ttft= 155ms total= 212ms hit=12/12 58.5KB
+full JPEG 960 (now)    tokens=  621 ttft= 121ms total= 177ms hit=12/12 36.9KB
+full PNG 1280          tokens= 1051 ttft= 194ms total= 264ms hit=12/12 309.5KB
+transparent PNG 1280   tokens= 1051 ttft= 158ms total= 212ms hit=12/12 5.0KB
+changed crop JPEG      tokens=  115 ttft= 109ms total= 165ms hit=12/12 6.6KB

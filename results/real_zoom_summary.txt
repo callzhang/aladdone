@@ -1,0 +1,8 @@
+screen 1920:  correct / asked
+screen 1280:  correct / asked
+  1920     icon 30/42  text 54/54  cell 26/28  read 18/18  all  90%  input tokens  2159/question   2395/correct  calls 1.0
+  1280     icon 23/42  text 53/54  cell 24/28  read 14/18  all  80%  input tokens   999/question   1244/correct  calls 1.0
+  look1280 icon 24/42  text 50/54  cell 23/28  read  5/18  all  72%  input tokens  1348/question   1877/correct  calls 2.0
+  look960  icon 19/42  text 51/54  cell 22/28  read  1/18  all  65%  input tokens   976/question   1490/correct  calls 2.0
+  2560     icon 31/42  text 54/54  cell 27/28  read 18/18  all  92%  input tokens  3719/question   4062/correct  calls 1.0
+  best     icon 25/42  text 53/54  cell 26/28  read  0/0   all  84%  input tokens   351/question    418/correct  calls 1.0

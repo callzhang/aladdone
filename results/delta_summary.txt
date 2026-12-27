@@ -1,0 +1,32 @@
+aim    clean full   n= 173 median= 218 mean= 320 p90= 440 ms  misclicks=0 failed=0  calls=1.00 tokens=647 KB=13 per target | call ms: crop - full 177
+aim    clean skip   n= 198 median= 190 mean= 258 p90= 285 ms  misclicks=0 failed=0  calls=1.01 tokens=654 KB=13 per target | call ms: crop - full 176
+aim    clean delta  n= 212 median= 176 mean= 315 p90= 830 ms  misclicks=17 failed=0  calls=1.11 tokens=323 KB=6 per target | call ms: crop 162 full 178
+aim    all   full   n= 175 median= 219 mean= 342 p90= 485 ms  misclicks=0 failed=0  calls=1.00 tokens=647 KB=13 per target | call ms: crop - full 178
+aim    all   skip   n= 200 median= 191 mean= 278 p90= 294 ms  misclicks=0 failed=0  calls=1.01 tokens=653 KB=13 per target | call ms: crop - full 176
+aim    all   delta  n= 214 median= 176 mean= 344 p90= 853 ms  misclicks=18 failed=0  calls=1.11 tokens=326 KB=6 per target | call ms: crop 163 full 181
+stop   clean full   n=  92 median= 208 mean= 290 p90= 383 ms  misclicks=0 failed=0  calls=1.00 tokens=646 KB=16 per target | call ms: crop - full 165
+stop   clean skip   n=  69 median= 195 mean= 323 p90= 439 ms  misclicks=0 failed=0  calls=1.00 tokens=646 KB=16 per target | call ms: crop - full 183
+stop   clean delta  n=  83 median= 385 mean= 548 p90= 987 ms  misclicks=38 failed=0  calls=1.83 tokens=564 KB=11 per target | call ms: crop 147 full 198
+stop   all   full   n=  92 median= 208 mean= 290 p90= 383 ms  misclicks=0 failed=0  calls=1.00 tokens=646 KB=16 per target | call ms: crop - full 165
+stop   all   skip   n=  69 median= 195 mean= 323 p90= 439 ms  misclicks=0 failed=0  calls=1.00 tokens=646 KB=16 per target | call ms: crop - full 183
+stop   all   delta  n=  85 median= 388 mean= 610 p90=1158 ms  misclicks=39 failed=0  calls=1.84 tokens=566 KB=11 per target | call ms: crop 147 full 208
+moving clean full   n=  41 hit=10/41 (24%) misclicks=5.8/target  calls=8.44 tokens=5468 KB=103 per target | call ms: crop - full 152
+moving clean skip   n=  54 hit=17/54 (31%) misclicks=4.9/target  calls=6.52 tokens=4224 KB=81 per target | call ms: crop - full 162
+moving clean delta  n=  46 hit=20/46 (43%) misclicks=4.4/target  calls=6.33 tokens=2271 KB=37 per target | call ms: crop 149 full 122
+moving all   full   n=  41 hit=10/41 (24%) misclicks=5.8/target  calls=8.44 tokens=5468 KB=103 per target | call ms: crop - full 152
+moving all   skip   n=  55 hit=17/55 (31%) misclicks=4.9/target  calls=6.47 tokens=4194 KB=81 per target | call ms: crop - full 163
+moving all   delta  n=  49 hit=21/49 (43%) misclicks=4.2/target  calls=6.10 tokens=2203 KB=36 per target | call ms: crop 149 full 122
+backends {'http://127.0.0.1:8002/v1'}
+aim skip minus full, median ms -27.50 [95% -36.00, -23.99]
+aim delta minus full, median ms -42.00 [95% -52.00, -35.50]
+aim full targets with a misclick 0 / 173
+aim skip targets with a misclick 0 / 198
+aim delta targets with a misclick 17 / 212
+stop skip minus full, median ms -12.50 [95% -33.50, +4.50]
+stop delta minus full, median ms +177.50 [95% +158.50, +210.00]
+stop full targets with a misclick 0 / 92
+stop skip targets with a misclick 0 / 69
+stop delta targets with a misclick 38 / 83
+moving skip minus full, hit rate +0.07 [95% -0.11, +0.26]
+moving delta minus full, hit rate +0.19 [95% -0.00, +0.39]
+moving delta minus skip, hit rate +0.12 [95% -0.07, +0.30]

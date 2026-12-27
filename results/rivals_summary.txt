@@ -1,0 +1,92 @@
+636 tasks, 0 could not be run: []
+answered by {'None', 'http://127.0.0.1:8002/v1'} | pictures per request, at most 1 | requests without a token count {'ours': 0, 'opensky': 0, 'deskdive-os': 14, 'osworld': 0}
+
+== five apps
+ours                   right 111/120 ( 92%, 95% 86%-96%)  damaged   3  tokens/task    7591  /success     8206  calls  4.2  s median   3.5 p90   9.4  right within 30 s 111  stopped by the clock 0
+opensky                right  81/120 ( 68%, 95% 59%-75%)  damaged  19  tokens/task   16011  /success    23719  calls  5.6  s median   4.6 p90  20.2  right within 30 s  79  stopped by the clock 0
+deskdive-os            right  33/120 ( 28%, 95% 20%-36%)  damaged   2  tokens/task   22946  /success    83442  calls  4.0  s median   3.1 p90  11.5  right within 30 s  32  stopped by the clock 0
+osworld                right  89/120 ( 74%, 95% 66%-81%)  damaged  10  tokens/task   46066  /success    62112  calls 14.3  s median  12.6 p90  57.0  right within 30 s  72  stopped by the clock 0
+
+== new kinds
+ours                   right  18/30  ( 60%, 95% 42%-75%)  damaged   6  tokens/task    9363  /success    15606  calls  4.8  s median   6.2 p90  27.0  right within 30 s  17  stopped by the clock 0
+opensky                right  17/30  ( 57%, 95% 39%-73%)  damaged   8  tokens/task   13347  /success    23553  calls  4.9  s median   5.8 p90  22.0  right within 30 s  16  stopped by the clock 0
+deskdive-os            right   3/30  ( 10%, 95% 3%-26%)  damaged   0  tokens/task   31845  /success   318446  calls  5.4  s median   5.7 p90  12.8  right within 30 s   3  stopped by the clock 0
+osworld                right  22/30  ( 73%, 95% 56%-86%)  damaged   6  tokens/task   58022  /success    79121  calls 17.5  s median  25.6 p90 100.1  right within 30 s  15  stopped by the clock 1
+
+== known weak
+ours                   right   1/9   ( 11%, 95% 2%-44%)  damaged   4  tokens/task   15469  /success   139221  calls 11.1  s median  21.5 p90 131.4  right within 30 s   1  stopped by the clock 0
+opensky                right   3/9   ( 33%, 95% 12%-65%)  damaged   0  tokens/task   39062  /success   117186  calls 12.4  s median  27.8 p90  38.3  right within 30 s   2  stopped by the clock 0
+deskdive-os            right   0/9   (  0%, 95% 0%-30%)  damaged   0  tokens/task   27733  /success   249600  calls  4.9  s median   5.8 p90  15.0  right within 30 s   0  stopped by the clock 0
+osworld                right   3/9   ( 33%, 95% 12%-65%)  damaged   1  tokens/task  127334  /success   382001  calls 31.0  s median  73.0 p90 110.2  right within 30 s   2  stopped by the clock 0
+
+== five apps, one by one
+calc ours              right  23/24  ( 96%, 95% 80%-99%)  damaged   0  tokens/task   10184  /success    10627  calls  3.2  s median   3.5 p90   5.5  right within 30 s  23  stopped by the clock 0
+calc opensky           right   7/24  ( 29%, 95% 15%-49%)  damaged  10  tokens/task   22813  /success    78215  calls  7.9  s median   7.4 p90  18.3  right within 30 s   7  stopped by the clock 0
+calc deskdive-os       right   5/24  ( 21%, 95% 9%-40%)  damaged   0  tokens/task   23319  /success   111933  calls  4.1  s median   3.2 p90   8.6  right within 30 s   5  stopped by the clock 0
+calc osworld           right  19/24  ( 79%, 95% 60%-91%)  damaged   2  tokens/task   57396  /success    72501  calls 17.4  s median  16.6 p90  61.8  right within 30 s  14  stopped by the clock 0
+writer ours            right  23/24  ( 96%, 95% 80%-99%)  damaged   1  tokens/task    5170  /success     5395  calls  3.0  s median   2.2 p90   5.4  right within 30 s  23  stopped by the clock 0
+writer opensky         right  17/24  ( 71%, 95% 51%-85%)  damaged   5  tokens/task   18974  /success    26787  calls  6.1  s median   6.3 p90  46.1  right within 30 s  15  stopped by the clock 0
+writer deskdive-os     right   0/24  (  0%, 95% 0%-14%)  damaged   0  tokens/task   21351  /success   512435  calls  3.8  s median   3.3 p90   8.4  right within 30 s   0  stopped by the clock 0
+writer osworld         right  18/24  ( 75%, 95% 55%-88%)  damaged   3  tokens/task   82422  /success   109896  calls 24.2  s median  37.6 p90  62.6  right within 30 s   9  stopped by the clock 0
+impress ours           right  23/24  ( 96%, 95% 80%-99%)  damaged   0  tokens/task    6660  /success     6949  calls  3.2  s median   2.2 p90   4.0  right within 30 s  23  stopped by the clock 0
+impress opensky        right  17/24  ( 71%, 95% 51%-85%)  damaged   0  tokens/task   16816  /success    23741  calls  6.0  s median   3.9 p90  19.8  right within 30 s  17  stopped by the clock 0
+impress deskdive-os    right  16/24  ( 67%, 95% 47%-82%)  damaged   0  tokens/task   12740  /success    19110  calls  2.3  s median   2.0 p90   4.5  right within 30 s  16  stopped by the clock 0
+impress osworld        right   9/24  ( 38%, 95% 21%-57%)  damaged   2  tokens/task   50425  /success   134466  calls 15.2  s median  10.4 p90  59.2  right within 30 s   8  stopped by the clock 0
+settings ours          right  23/24  ( 96%, 95% 80%-99%)  damaged   0  tokens/task   10147  /success    10588  calls  6.5  s median   3.4 p90  10.4  right within 30 s  23  stopped by the clock 0
+settings opensky       right  24/24  (100%, 95% 86%-100%)  damaged   0  tokens/task    7838  /success     7838  calls  3.2  s median   3.7 p90  14.7  right within 30 s  24  stopped by the clock 0
+settings deskdive-os   right   3/24  ( 12%, 95% 4%-31%)  damaged   0  tokens/task   13560  /success   108477  calls  2.5  s median   1.2 p90   7.2  right within 30 s   3  stopped by the clock 0
+settings osworld       right  24/24  (100%, 95% 86%-100%)  damaged   0  tokens/task    7989  /success     7989  calls  3.4  s median   4.9 p90   7.0  right within 30 s  24  stopped by the clock 0
+files ours             right  19/24  ( 79%, 95% 60%-91%)  damaged   2  tokens/task    5792  /success     7316  calls  4.9  s median   7.0 p90  13.3  right within 30 s  19  stopped by the clock 0
+files opensky          right  16/24  ( 67%, 95% 47%-82%)  damaged   4  tokens/task   13613  /success    20419  calls  5.0  s median   4.7 p90  14.9  right within 30 s  16  stopped by the clock 0
+files deskdive-os      right   9/24  ( 38%, 95% 21%-57%)  damaged   2  tokens/task   43762  /success   116698  calls  7.4  s median   4.5 p90  19.4  right within 30 s   8  stopped by the clock 0
+files osworld          right  19/24  ( 79%, 95% 60%-91%)  damaged   3  tokens/task   32099  /success    40546  calls 11.2  s median  16.3 p90  41.4  right within 30 s  17  stopped by the clock 0
+
+== same task, ours against each (sign test)
+five apps: ours right and opensky wrong 36, the other way round 6, of 120; p=2.8e-06
+five apps: ours right and deskdive-os wrong 80, the other way round 2, of 120; p=1.4e-21
+five apps: ours right and osworld wrong 29, the other way round 7, of 120; p=0.00031
+new kinds: ours right and opensky wrong 7, the other way round 6, of 30; p=1
+new kinds: ours right and deskdive-os wrong 15, the other way round 0, of 30; p=6.1e-05
+new kinds: ours right and osworld wrong 3, the other way round 7, of 30; p=0.34
+
+== right by kind (ours / opensky / deskdive-os / osworld)
+  calc-status: 8/8 3/8 3/8 7/8
+  calc-amount: 8/8 3/8 2/8 6/8
+  calc-centre: 7/8 1/8 0/8 6/8
+  writer-centre: 6/6 5/6 0/6 6/6
+  writer-numbered: 6/6 4/6 0/6 3/6
+  writer-pagebreak: 6/6 5/6 0/6 6/6
+  writer-insert: 5/6 3/6 0/6 3/6
+  impress-title: 8/8 8/8 0/8 8/8
+  impress-layout: 8/8 8/8 8/8 0/8
+  impress-newslide: 7/8 1/8 8/8 1/8
+  settings-home: 7/8 8/8 0/8 8/8
+  settings-ask: 8/8 8/8 1/8 8/8
+  settings-camera: 8/8 8/8 2/8 8/8
+  files-trash: 8/8 7/8 4/8 5/8
+  files-rename: 5/8 5/8 5/8 8/8
+  files-folder: 6/8 4/8 0/8 6/8
+  calc+-delrow: 3/3 0/3 0/3 2/3
+  calc+-addrow: 0/3 0/3 0/3 0/3
+  writer+-delete: 2/3 1/3 0/3 0/3
+  writer+-heading: 1/3 2/3 0/3 3/3
+  impress+-content: 2/3 2/3 0/3 3/3
+  impress+-second: 2/3 2/3 0/3 3/3
+  settings+-note: 3/3 3/3 1/3 3/3
+  settings+-theme: 3/3 3/3 0/3 3/3
+  files+-movein: 0/3 1/3 0/3 2/3
+  files+-dup: 2/3 3/3 2/3 3/3
+  writer-word: 1/3 3/3 0/3 3/3
+  editor-lines: 0/1 0/1 0/1 0/1
+  editor-margin: 0/1 0/1 0/1 0/1
+  editor-spaces: 0/1 0/1 0/1 0/1
+  editor-wrap: 0/1 0/1 0/1 0/1
+  editor-indent: 0/1 0/1 0/1 0/1
+  editor-spelling: 0/1 0/1 0/1 0/1
+
+== only tasks run while the service was nearly free (mean load at most 3)
+  ours: 158 tasks, median 3.8 s, per request 0.34 s
+  opensky: 157 tasks, median 5.2 s, per request 0.63 s
+  deskdive-os: 157 tasks, median 3.3 s, per request 0.70 s
+  osworld: 156 tasks, median 15.1 s, per request 0.58 s
+mean load while running: {'ours': 0.6, 'opensky': 0.8, 'deskdive-os': 0.9, 'osworld': 0.7}

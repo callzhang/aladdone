@@ -1,0 +1,15 @@
+screen 1920:  correct / asked
+  1920     icon 25/42  text 57/58  cell 18/28  read 18/18  all  81%  input tokens  2159/question   2671/correct  calls 1.0
+  1280     icon 20/42  text 54/58  cell 11/28  read 12/18  all  66%  input tokens   999/question   1504/correct  calls 1.0
+  960      icon 11/42  text 50/58  cell  6/28  read  4/18  all  49%  input tokens   629/question   1294/correct  calls 1.0
+  640      icon  5/42  text 25/58  cell  0/28  read  0/18  all  21%  input tokens   339/question   1650/correct  calls 1.0
+  zoom960  icon 21/42  text 48/58  cell  1/28  read  1/18  all  49%  input tokens   879/question   1808/correct  calls 2.0
+  zoom640  icon 22/42  text 41/58  cell  2/28  read  2/18  all  46%  input tokens   582/question   1267/correct  calls 2.0
+  crop480  icon 26/42  text 52/58  cell  6/28  read  0/0   all  66%  input tokens   251/question    382/correct  calls 1.0
+screen 1280:  correct / asked
+  1280     icon 26/42  text 51/54  cell 22/28  read 15/18  all  80%  input tokens   999/question   1244/correct  calls 1.0
+  960      icon 17/42  text 54/54  cell 14/28  read 10/18  all  67%  input tokens   629/question    940/correct  calls 1.0
+  640      icon  8/42  text 45/54  cell  2/28  read  2/18  all  40%  input tokens   339/question    844/correct  calls 1.0
+  zoom960  icon 18/42  text 53/54  cell  2/28  read  0/18  all  51%  input tokens   879/question   1710/correct  calls 2.0
+  zoom640  icon 16/42  text 50/54  cell  0/28  read  0/18  all  46%  input tokens   584/question   1256/correct  calls 2.0
+  crop480  icon 25/42  text 51/54  cell  7/28  read  0/0   all  67%  input tokens   251/question    375/correct  calls 1.0

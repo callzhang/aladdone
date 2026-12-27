@@ -1,0 +1,7 @@
+crop 480x270 enlarged x1.0: 14/56 tokens 258 no-click 0 right column 40 within one row 29 median dy -5 median |dy| 26
+crop 480x270 enlarged x1.5: 47/56 tokens 424 no-click 0 right column 55 within one row 54 median dy -1 median |dy| 2
+crop 480x270 enlarged x2.0: 55/56 tokens 648 no-click 0 right column 55 within one row 56 median dy -1 median |dy| 1
+crop 320x180 enlarged x2.0: 55/56 tokens 358 no-click 0 right column 56 within one row 56 median dy -1 median |dy| 2
+crop 320x180 enlarged x3.0: 53/56 tokens 648 no-click 0 right column 55 within one row 54 median dy -0 median |dy| 0
+crop 256x144 enlarged x2.0: 43/56 tokens 282 no-click 2 right column 51 within one row 54 median dy -3 median |dy| 4
+crop 1280x720 enlarged x1.0: 37/56 tokens 1018 no-click 0 right column 56 within one row 40 median dy -1 median |dy| 2

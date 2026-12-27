@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+# pictures and event logs of the Skydive-Arena games: third-party screens and local paths
+results/arena/**/*.jpg
+results/arena/**/*.png
+results/arena/**/events.jsonl
+results/arena/**/agent.log
+# holds local paths; the numbers are in micro.jsonl
+results/micro.log

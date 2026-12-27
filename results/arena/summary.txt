@@ -1,0 +1,12 @@
+Cups by pure guessing (one pick per round, 82% of round value when right): mean 164, middle 95% 0-394, chance of >=252 19%
+task run score finished levels calls fast_ms input_tokens tokens_per_call output
+foley -1 0 True ['L1 Not passed 0', 'L2 Not passed 0', 'L3 Not passed 0', 'L4 Not passed 0', 'L5 Not passed 0'] 20 346 166431 8322 947
+foley -loop1 None False ['L1 Not passed 0'] 2070 147 2508759 1212 5858
+penguin -1 110 True ['L1 Not passed 107', 'L2 Not passed 130', 'L3 Not passed 123', 'L4 Not passed 150', 'L5 Not passed 39'] 110 668 2905431 26413 12847
+cups -1 262 True [] 63 430 1108798 17600 2267
+foley -resume 17 True ['L1 Not passed 0', 'L2 Not passed 0', 'L3 Not passed 87', 'L4 Not passed 0', 'L5 Not passed 0'] 89 522 2096379 23555 4152
+penguin -resume 108 True ['L1 Not passed 136', 'L2 Not passed 141', 'L3 Not passed 130', 'L4 Not passed 96', 'L5 Not passed 39'] 107 648 2753002 25729 14189
+cups -resume 252 True [] 53 498 960276 18118 3815
+penguin -loop1 None False ['L1 Not passed 91'] 329 189 378657 1151 3412
+cups -loop1 292 True [] 582 161 640031 1100 1947
+calls without a local-backend header [('penguin-resume', 1)]

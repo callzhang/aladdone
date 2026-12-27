@@ -1,0 +1,28 @@
+<!doctype html><meta charset=utf-8><title>bench</title>
+<style>html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#2b87d1;font:22px sans-serif;user-select:none}
+.t{position:absolute;border-radius:50%;background:radial-gradient(#d22 0 25%,#fff 26% 50%,#d22 51% 75%,#fff 76%)}
+#f{background:#f4f5f7;width:100%;height:100%;padding:40px 200px;box-sizing:border-box}#f label{display:block;margin:14px 0 4px}
+#f input[type=text]{font-size:22px;width:600px;padding:8px}button{font-size:26px;padding:22px 50px;margin:20px;cursor:pointer}</style><div id=r style="width:100%;height:100%"></div>
+<script>
+const R=document.getElementById('r'),Q=new URLSearchParams(location.search);window.L=[];window.done=false;
+const log=(e,d={})=>L.push({t:Date.now(),e,...d});
+let s=+Q.get('seed')||1;const rnd=()=>{s=(s*1664525+1013904223)%4294967296;return s/4294967296};
+addEventListener('mousedown',e=>{if(!e.target.dataset.ok)log('miss',{x:e.clientX,y:e.clientY})});
+const M={
+ aim(){const N=+Q.get('n')||30,D=100;let i=0;const next=()=>{if(i==N){done=true;R.innerHTML='';return}
+  const d=document.createElement('div');d.className='t';d.dataset.ok=1;const x=rnd()*(1280-D),y=rnd()*(720-D);
+  d.style.cssText=`width:${D}px;height:${D}px;left:${x}px;top:${y}px`;d.onmousedown=()=>{log('hit',{i});i++;d.remove();next()};R.append(d);log('show',{i,x:x+D/2,y:y+D/2})};next()},
+ moving(){const N=12,D=90,life=2500;let i=0;const next=()=>{if(i==N){done=true;return}const k=i++;
+  const d=document.createElement('div');d.className='t';d.dataset.ok=1;const a=rnd()*6.283,v=+Q.get('v')||120;
+  const x0=300+rnd()*600,y0=200+rnd()*250,t0=performance.now();d.style.width=d.style.height=D+'px';let on=true;
+  const f=()=>{if(!on)return;const t=(performance.now()-t0)/1000;d.style.left=x0+Math.cos(a)*v*t+'px';d.style.top=y0+Math.sin(a)*v*t*.5+'px';requestAnimationFrame(f)};f();
+  d.onmousedown=()=>{if(on){log('hit',{i:k,ms:performance.now()-t0});on=false;d.remove()}};R.append(d);log('show',{i:k});
+  setTimeout(()=>{on=false;d.remove();next()},life)};next()},
+ form(){R.innerHTML=`<div id=f><h2>Shipping request</h2><label>Full name</label><input type=text id=a><label>City</label><input type=text id=b><label>Order note</label><input type=text id=c>
+  <p><label style="display:inline"><input type=checkbox id=d style="width:26px;height:26px"> Express delivery</label></p><button id=go>Submit</button></div>`;
+  R.querySelectorAll('*').forEach(e=>e.dataset.ok=1);R.addEventListener('mousedown',e=>log('down',{id:e.target.id}));R.addEventListener('input',e=>{if(!L.some(l=>l.e=='input'))log('input')});
+  go.onclick=()=>{log('submit',{a:a.value,b:b.value,c:c.value,d:d.checked});done=true;R.innerHTML='<h1 style="padding:80px;color:#fff">Request submitted</h1>'}},
+ stop(){let n=0;R.innerHTML='<div style="text-align:center;padding-top:160px"><h1 style="color:#fff" id=c>Printed: 0</h1><button id=p data-ok=1>Print next</button><button id=h data-ok=1 style="background:#e55;color:#fff">STOP</button></div>';
+  p.onclick=()=>{log('print');c.textContent='Printed: '+ ++n};h.onclick=()=>{log('stop');done=true}}};
+M[Q.get('m')]();log('ready');
+</script>

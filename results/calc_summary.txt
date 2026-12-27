@@ -1,0 +1,6 @@
+full      clean success  1/30 status 1/10 amount 0/10 centre 0/10 | damaged another cell 6 | calls 4.0 (crops 0.0) | input tokens 2871/task 86119/success | output 29 | last action median 0.43s
+native    clean success  3/30 status 2/10 amount 1/10 centre 0/10 | damaged another cell 5 | calls 4.5 (crops 0.0) | input tokens 4935/task 49349/success | output 41 | last action median 0.60s
+up        clean success 14/30 status 7/10 amount 3/10 centre 4/10 | damaged another cell 7 | calls 4.0 (crops 0.0) | input tokens 8954/task 19186/success | output 30 | last action median 0.91s
+delta2    clean success  6/30 status 0/10 amount 5/10 centre 1/10 | damaged another cell 1 | calls 5.5 (crops 2.5) | input tokens 4779/task 23894/success | output 65 | last action median 0.65s
+delta2up  clean success 12/30 status 5/10 amount 3/10 centre 4/10 | damaged another cell 5 | calls 5.8 (crops 3.2) | input tokens 8006/task 20016/success | output 50 | last action median 1.05s
+backends {'http://127.0.0.1:8002/v1'}

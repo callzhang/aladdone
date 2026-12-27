@@ -1,0 +1,47 @@
+240 tasks, 0 could not be run: []
+answered by {'http://127.0.0.1:8002/v1'} | pictures per request, at most 1 | requests without a token count {'ours': 0, 'ours2': 0, 'opensky': 0, 'osworld': 0}
+
+== independent new kinds
+ours                   right  19/60  ( 32%, 95% 21%-44%)  damaged  22  tokens/task   12318  /success    38900  calls  6.4  s median   5.3 p90  38.8  right within 30 s  19  stopped by the clock 0
+ours2                  right  29/60  ( 48%, 95% 36%-61%)  damaged  13  tokens/task   21691  /success    44877  calls 10.2  s median   7.1 p90  66.6  right within 30 s  29  stopped by the clock 0
+opensky                right  39/60  ( 65%, 95% 52%-76%)  damaged   4  tokens/task   18076  /success    27810  calls  6.3  s median   7.6 p90  22.5  right within 30 s  39  stopped by the clock 0
+osworld                right  49/60  ( 82%, 95% 70%-89%)  damaged   2  tokens/task   54962  /success    67300  calls 17.4  s median  20.5 p90  72.8  right within 30 s  36  stopped by the clock 0
+
+== five apps, one by one
+
+== same task, each version of ours against each (sign test)
+independent new kinds: ours2 right and ours wrong 13, the other way round 3, of 60; p=0.021
+independent new kinds: ours2 right and opensky wrong 6, the other way round 16, of 60; p=0.052
+independent new kinds: ours2 right and osworld wrong 5, the other way round 25, of 60; p=0.00032
+independent new kinds: ours right and ours2 wrong 3, the other way round 13, of 60; p=0.021
+independent new kinds: ours right and opensky wrong 2, the other way round 22, of 60; p=3.6e-05
+independent new kinds: ours right and osworld wrong 2, the other way round 32, of 60; p=6.9e-08
+
+== right by kind (ours / ours2 / opensky / osworld)
+  calc2-sum: 3/3 3/3 3/3 2/3
+  calc2-sort: 0/3 0/3 1/3 2/3
+  calc2-city: 1/3 3/3 2/3 3/3
+  calc2-sheet: 0/3 0/3 3/3 1/3
+  writer2-look: 3/3 3/3 3/3 2/3
+  writer2-move: 0/3 1/3 3/3 3/3
+  writer2-table: 0/3 0/3 2/3 3/3
+  writer2-header: 0/3 2/3 0/3 1/3
+  impress2-drop: 2/3 2/3 3/3 3/3
+  impress2-order: 0/3 0/3 3/3 2/3
+  impress2-notes: 0/3 2/3 0/3 2/3
+  impress2-bullet: 1/3 1/3 3/3 2/3
+  settings2-font: 0/3 0/3 0/3 3/3
+  settings2-engine: 1/3 3/3 3/3 3/3
+  settings2-language: 3/3 3/3 3/3 3/3
+  settings2-startup: 3/3 3/3 3/3 3/3
+  files2-copyin: 1/3 2/3 3/3 3/3
+  files2-clean: 1/3 1/3 0/3 2/3
+  files2-merge: 0/3 0/3 1/3 3/3
+  files2-zip: 0/3 0/3 0/3 3/3
+
+== only tasks run while the service was nearly free (mean load at most 3)
+  ours: 46 tasks, median 4.8 s, per request 0.39 s
+  ours2: 49 tasks, median 6.7 s, per request 0.39 s
+  opensky: 43 tasks, median 6.2 s, per request 0.66 s
+  osworld: 42 tasks, median 15.4 s, per request 0.57 s
+mean load while running: {'ours': 1.4, 'ours2': 1.4, 'opensky': 1.7, 'osworld': 1.5}

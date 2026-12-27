@@ -1,0 +1,33 @@
+200 tasks, 0 failed to run; answered by ['http://127.0.0.1:8002/v1']
+writer        enlarged x1.5      right 28/50  damaged  7  tokens/task  10104  /success   18044  tokens/call  2245  calls  4.5  median s  2.4  list in   0% of calls
+writer        chosen by harness  right 40/50  damaged  0  tokens/task   5801  /success    7251  tokens/call  1611  calls  3.6  median s  2.1  list in 100% of calls
+writer        check, no paragr.  right 31/50  damaged  7  tokens/task   6972  /success   11246  tokens/call  1585  calls  4.4  median s  2.8  list in 100% of calls
+writer        chosen + check     right 40/50  damaged  3  tokens/task   6883  /success    8604  tokens/call  1687  calls  4.1  median s  2.1  list in 100% of calls
+ALL           enlarged x1.5      right 28/50  damaged  7  tokens/task  10104  /success   18044  tokens/call  2245  calls  4.5  median s  2.4  list in   0% of calls
+ALL           chosen by harness  right 40/50  damaged  0  tokens/task   5801  /success    7251  tokens/call  1611  calls  3.6  median s  2.1  list in 100% of calls
+ALL           check, no paragr.  right 31/50  damaged  7  tokens/task   6972  /success   11246  tokens/call  1585  calls  4.4  median s  2.8  list in 100% of calls
+ALL           chosen + check     right 40/50  damaged  3  tokens/task   6883  /success    8604  tokens/call  1687  calls  4.1  median s  2.1  list in 100% of calls
+ALL: only autocheck right 10, only autocheck-nopar right 1, sign test p=0.0117
+ALL: only autocheck right 0, only auto right 0, sign test p=1.0000
+ALL: only autocheck right 14, only up right 2, sign test p=0.0042
+ALL: only auto right 14, only up right 2, sign test p=0.0042
+by kind (enlarged x1.5 / chosen by harness / check, no paragr. / chosen + check): writer-centre 9/10/9/10 writer-numbered 5/10/8/10 writer-pagebreak 4/10/4/10 writer-insert 8/10/9/10 writer-word 2/0/1/0
+list read, median ms 167 max 884
+ALL              up               28/50 bad 7 tok/task 10104 /succ 18044 calls 4.5 med total s 2.4
+ALL              auto             40/50 bad 0 tok/task 5801 /succ 7251 calls 3.6 med total s 2.1
+ALL              autocheck-nopar  31/50 bad 7 tok/task 6972 /succ 11246 calls 4.4 med total s 2.8
+ALL              autocheck        40/50 bad 3 tok/task 6883 /succ 8604 calls 4.1 med total s 2.1
+4 kinds, no word up               26/40 bad 6 tok/task 8797 /succ 13533 calls 3.9 med total s 2.3
+4 kinds, no word auto             40/40 bad 0 tok/task 4949 /succ 4949 calls 3.1 med total s 1.8
+4 kinds, no word autocheck-nopar  30/40 bad 6 tok/task 5773 /succ 7697 calls 3.7 med total s 2.5
+4 kinds, no word autocheck        40/40 bad 0 tok/task 5223 /succ 5223 calls 3.1 med total s 1.9
+word             up               2/10 bad 1 tok/task 15336 /succ 76678 calls 6.8 med total s 5.4
+word             auto             0/10 bad 0 tok/task 9208 /succ 0 calls 5.7 med total s 4.8
+word             autocheck-nopar  1/10 bad 1 tok/task 11770 /succ 117705 calls 7.3 med total s 7.7
+word             autocheck        0/10 bad 3 tok/task 13526 /succ 0 calls 8.0 med total s 14.2
+ALL autocheck-nopar only 1 autocheck only 10 p 0.0117
+ALL up only 2 autocheck only 14 p 0.0042
+ALL auto only 0 autocheck only 0 p 1
+4 kinds, no word autocheck-nopar only 0 autocheck only 10 p 0.002
+4 kinds, no word up only 0 autocheck only 14 p 0.0001
+4 kinds, no word auto only 0 autocheck only 0 p 1

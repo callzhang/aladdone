@@ -1,0 +1,15 @@
+144 tasks, 0 failed to run; answered by ['http://127.0.0.1:8002/v1']
+files         small screen       right  9/24  damaged  9  tokens/task   5465  /success   14572  tokens/call   729  calls  7.5  median s  4.8  list in   0% of calls
+files         enlarged x1.5      right 12/24  damaged  7  tokens/task  12343  /success   24686  tokens/call  2244  calls  5.5  median s  3.8  list in   0% of calls
+files         chosen by harness  right 11/24  damaged  8  tokens/task   4221  /success    9209  tokens/call  1078  calls  3.9  median s  4.4  list in 100% of calls
+editor        small screen       right  0/24  damaged 13  tokens/task   6783  /success  162789  tokens/call   733  calls  9.2  median s  6.1  list in   0% of calls
+editor        enlarged x1.5      right  0/24  damaged 10  tokens/task  17289  /success  414927  tokens/call  2255  calls  7.7  median s  5.6  list in   0% of calls
+editor        chosen by harness  right  1/24  damaged  5  tokens/task   5157  /success  123768  tokens/call   890  calls  5.8  median s  3.3  list in 100% of calls
+ALL           small screen       right  9/48  damaged 22  tokens/task   6124  /success   32660  tokens/call   731  calls  8.4  median s  5.6  list in   0% of calls
+ALL           enlarged x1.5      right 12/48  damaged 17  tokens/task  14816  /success   59264  tokens/call  2251  calls  6.6  median s  4.5  list in   0% of calls
+ALL           chosen by harness  right 12/48  damaged 13  tokens/task   4689  /success   18755  tokens/call   966  calls  4.9  median s  4.2  list in 100% of calls
+ALL: only auto right 5, only up right 5, sign test p=1.0000
+ALL: only auto right 7, only skip right 4, sign test p=0.5488
+ALL: only up right 6, only skip right 3, sign test p=0.5078
+by kind (small / enlarged / chosen): files-trash 5/8/7 files-rename 1/1/0 files-folder 3/3/4 editor-lines 0/0/1 editor-margin 0/0/0 editor-spaces 0/0/0 editor-wrap 0/0/0 editor-indent 0/0/0 editor-spelling 0/0/0
+list read, median ms 283 max 722

@@ -1,0 +1,25 @@
+idle   full   runs=1 calls/min=479 input tokens/min=310182 output/min=959 wrong actions=0
+idle   skip   runs=1 calls/min=21 input tokens/min=13583 output/min=42 wrong actions=0
+idle   low    runs=1 calls/min=21 input tokens/min=7497 output/min=42 wrong actions=0
+idle   tiny   runs=1 calls/min=21 input tokens/min=5396 output/min=42 wrong actions=0
+idle   delta  runs=1 calls/min=21 input tokens/min=13586 output/min=42 wrong actions=0
+aim    full   n= 43 success= 42 input/success=   770 output/success=  48 calls=  50 tokens/call= 647 with_misclick=  0 median=  193ms unmetered=0
+aim    skip   n= 41 success= 41 input/success=   647 output/success=  10 calls=  41 tokens/call= 647 with_misclick=  0 median=  166ms unmetered=0
+aim    low    n= 42 success= 42 input/success=   357 output/success=  10 calls=  42 tokens/call= 357 with_misclick=  0 median=  148ms unmetered=0
+aim    tiny   n= 39 success= 39 input/success=   257 output/success=  10 calls=  39 tokens/call= 257 with_misclick=  0 median=  149ms unmetered=0
+aim    delta  n= 40 success= 40 input/success=   293 output/success=  14 calls=  42 tokens/call= 279 with_misclick=  2 median=  148ms unmetered=0
+form   full   n=  2 success=  2 input/success=   669 output/success=  70 calls=   2 tokens/call= 669 with_misclick=  0 median=  461ms unmetered=0
+form   skip   n= 13 success= 13 input/success=  1132 output/success=  78 calls=  22 tokens/call= 669 with_misclick=  9 median=  643ms unmetered=0
+form   low    n= 12 success= 12 input/success=   663 output/success=  80 calls=  21 tokens/call= 379 with_misclick=  9 median=  605ms unmetered=0
+form   tiny   n= 12 success=  1 input/success=  8649 output/success=1652 calls=  31 tokens/call= 279 with_misclick=  3 median= 1020ms unmetered=0
+form   delta  n=  2 success=  2 input/success=   858 output/success=  74 calls=   3 tokens/call= 572 with_misclick=  1 median= 4598ms unmetered=0
+moving full   n= 43 success=  6 input/success= 34884 output/success= 696 calls= 323 tokens/call= 648 with_misclick= 41 median= 2500ms unmetered=0
+moving skip   n= 30 success=  7 input/success= 17496 output/success= 358 calls= 189 tokens/call= 648 with_misclick= 29 median= 2500ms unmetered=0
+moving low    n= 28 success=  7 input/success=  9819 output/success= 279 calls= 192 tokens/call= 358 with_misclick= 28 median= 2500ms unmetered=0
+moving tiny   n= 37 success= 12 input/success=  4859 output/success= 328 calls= 226 tokens/call= 258 with_misclick= 31 median= 2500ms unmetered=0
+moving delta  n= 36 success= 12 input/success=  5607 output/success= 242 calls= 221 tokens/call= 304 with_misclick= 35 median= 2500ms unmetered=0
+stop   full   n= 32 success= 32 input/success=   646 output/success=  10 calls=  32 tokens/call= 646 with_misclick=  0 median=  370ms unmetered=0
+stop   skip   n= 33 success= 33 input/success=   646 output/success=  10 calls=  33 tokens/call= 646 with_misclick=  0 median=  339ms unmetered=0
+stop   low    n= 35 success= 35 input/success=   356 output/success=  10 calls=  35 tokens/call= 356 with_misclick=  0 median=  298ms unmetered=0
+stop   tiny   n= 31 success= 30 input/success=   299 output/success=  11 calls=  35 tokens/call= 256 with_misclick=  0 median=  254ms unmetered=0
+stop   delta  n= 25 success= 25 input/success=   468 output/success=  24 calls=  44 tokens/call= 266 with_misclick= 15 median=  551ms unmetered=0
