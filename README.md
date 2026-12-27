@@ -87,7 +87,7 @@ Taken from the projects' own documentation on 27 December 2026; sources and deta
 
 | | made for | runs on | callable from a conversation (MCP) | repeats a job without a model | learns from your corrections | licence, price |
 |---|---|---|---|---|---|---|
-| **this project** | repeated web forms | Linux | yes | **yes; learned while in use, field by field** | **yes, from what you say in the chat** | not chosen yet, free |
+| **this project** | repeated web forms | Linux | yes | **yes; learned while in use, field by field** | **yes, from what you say in the chat** | Apache-2.0, free |
 | *whole desktop* | | | | | | |
 | OpenAI Skydive | live control by voice or text | macOS 26+, Windows | – (a separate session) | – ¹ | has a memory and custom instructions | paid ChatGPT plans |
 | Freefall | voice and screen agent | macOS; Windows, Linux in preview | yes | – | – | MIT, free |
@@ -165,4 +165,6 @@ Most wanted: macOS and Windows, a safe way to use your own logins, and trials on
 
 ## Licence
 
-None has been chosen yet. Until then you may read the code, but the usual rights stay with the author.
+[Apache License 2.0](LICENSE). You may use, change and pass on the code, also commercially, as long as you keep the licence and the notices and say what you changed. Contributors grant a licence to their patents that cover their contributions; it ends for anyone who sues over patents in this work. Unless you say otherwise, what you contribute comes under the same licence.
+
+The programs it is compared with, the model and the packages it needs have licences of their own.
