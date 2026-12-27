@@ -78,7 +78,7 @@ class Quiet:
         return any(n>1 for t,n in s.t if a-.05<=t<=b+.05)
 class DeltaLoop(micro.Loop):
     prev=None; force=True; seen=-1; NONCE=0; shown=[]; beats=0; history=None; until=float("inf"); zoom=None; looks=0; outs=0; ctl=None; reader=None; log=None; PACE=0; used=(); chain=False; last=None; reps=0; did=False; fin=False; opened=""; same=0; note=""; skipped=None; report=""; reports=()
-    NEW=property(lambda s:s.mode in("autocheck2","autocheck3","autocheck4")); MOUSE=property(lambda s:s.mode in("autocheck3","autocheck4")); HAND=property(lambda s:s.mode=="autocheck4"); came=None; extra=""
+    NEW=property(lambda s:s.mode in("autocheck2","autocheck3","autocheck4")); MOUSE=property(lambda s:s.mode in("autocheck3","autocheck4")); HAND=property(lambda s:s.mode=="autocheck4"); came=None; extra=""; MOST=200          # tokens of one reply
     def rules(s):
         if s.NEW: return (LIVE2.replace("t TEXT ",(PICK3 if s.MOUSE else PICK2)+"\nt TEXT ") if s.ctl else LIVE2.replace("t TEXT ",BARE+"\nt TEXT ") if s.MOUSE else LIVE2)+"\nReply with command lines only, never with sentences."
         return LIVE.replace("w          nothing",LOOK[s.mode]+"\nw          nothing")+WHEN[s.mode] if s.mode in LOOK else LIVE.replace("t TEXT ",PICK+"\nt TEXT ")+"\nReply with command lines only, never with sentences." if s.ctl else LIVE+("\nReply with command lines only, never with sentences." if s.history is not None else "")
@@ -91,7 +91,7 @@ class DeltaLoop(micro.Loop):
         if s.ctl and s.HAND: c.insert(0,{"type":"text","text":s.ctl.text})          # after the picture the list spoils the coordinates the model gives
         elif s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
         if note: c.append({"type":"text","text":note})
-        body={"model":"qwen3.8-27b","stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":200,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task+s.extra},{"role":"user","content":c}]}
+        body={"model":"qwen3.8-27b","stream":True,"stream_options":{"include_usage":True},"temperature":0,"max_tokens":s.MOST,"chat_template_kwargs":{"enable_thinking":False},"messages":[{"role":"system","content":s.rules()+"\n\nTask: "+s.task+s.extra},{"role":"user","content":c}]}
         t=time.perf_counter(); first=u=base=None
         with H.stream("POST",URL,json=body) as r:
             if r.status_code!=200: raise RuntimeError(r.read()[:300])

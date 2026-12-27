@@ -22,6 +22,10 @@ class RealDesk(Desk):
     def key(s,k):
         names={"enter":"Return","esc":"Escape","escape":"Escape","tab":"Tab","backspace":"BackSpace","delete":"Delete","del":"Delete","up":"Up","down":"Down","left":"Left","right":"Right","pageup":"Prior","page_up":"Prior","pgup":"Prior","pagedown":"Next","page_down":"Next","pgdn":"Next","home":"Home","end":"End","space":"space","ctrl":"ctrl","control":"ctrl","shift":"shift","alt":"alt"}      # common spellings xdotool rejects
         Desk.key(s,"+".join(names.get(x.strip().lower(),x.strip().lower() if re.search(r"[+\s]",k.strip()) and len(x.strip())==1 else x.strip()) for x in re.split(r"[+\s]+",k.strip())))
+    def type(s,t,ms=4):
+        """Letters beyond ASCII are pasted: as keys some of them get lost."""
+        if t.isascii(): return Desk.type(s,t,ms)
+        subprocess.run(["xclip","-selection","clipboard","-i"],input=t.encode(),env=s.env,cwd=s.tmp,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL); s.key("ctrl+v")
     def settle(s,quiet=1.5,limit=40):
         t=q=time.time(); last=s.grab().tobytes(); start=last
         while time.time()-t<limit:

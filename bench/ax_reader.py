@@ -65,6 +65,28 @@ def value(o,d=0):
             if (v:=value(c,d+1)): return v
         elif c.get_state_set().contains(S.SHOWING) and (v:=(c.get_name() or "").strip()): return v
     return ""
+def texts(o,out,skip=None,d=0):
+    """The pieces of text in a part of a page, each with the element right around it."""
+    for i in range(min(o.get_child_count(),60)):
+        c=o.get_child_at_index(i)
+        if not c or c==skip or c.get_role_name() in("list box","table"): continue
+        if c.get_role_name()=="static": v=" ".join((c.get_name() or "").split()); v and out.append((v,o))
+        elif d<6: texts(c,out,skip,d+1)
+    return out
+def picked(o):
+    """What a drop-down shows that is drawn by the page itself: the chosen item stands next to its input, and so does the hint while nothing is chosen."""
+    p=o
+    for _ in range(4):
+        q=p.get_parent(); r=q and q.get_extents(Atspi.CoordType.SCREEN)
+        if not q or r.height>90: return ""
+        p=q
+        if (T:=texts(p,[],o)): return ", ".join(v for v,e in T if e!=p and "placeholder" not in ((e.get_attributes() or {}).get("class") or "").lower())
+    return ""
+def tied(o): return any(r.get_relation_type()==Atspi.RelationType.LABELLED_BY and r.get_n_targets() for r in o.get_relation_set() or [])
+def dead(st): return not st.contains(S.SENSITIVE) and not (HAND and st.contains(S.READ_ONLY))          # a field one can only pick into, such as a date, is read-only but not disabled
+def near(a,b):
+    """Whether a text at a is the label of what is at b: right above it, or to its left in the same line."""
+    return 0<=b.y-(a.y+a.height)+6<=40 and b.x-60<=a.x<=b.x+max(b.width,30) or 0<=b.x-(a.x+a.width)+4<=160 and abs(a.y+a.height/2-b.y-b.height/2)<=max(14,b.height/2)
 def choices(o,d=0):
     """The names in a closed drop-down."""
     out=[]
@@ -124,9 +146,9 @@ def aim(k):
             if now==was: break
             was=now; time.sleep(.1)
         return r,ok
-    r,ok=top()
-    for y in (300,420,220) if not ok else ():
-        o.get_component_iface().scroll_to_point(Atspi.CoordType.SCREEN,max(20,r.x),y); time.sleep(.3); r,ok=rest()
+    r,ok=top(); side=not o.get_state_set().contains(S.SHOWING)
+    for i,y in enumerate((300,420,220,300)) if not ok else ():          # a table may have to be moved to the side as well, though a bit of the field is in view
+        o.get_component_iface().scroll_to_point(Atspi.CoordType.SCREEN,max(300,min(r.x,500)) if side or i%2 else max(20,r.x),y); time.sleep(.3); r,ok=rest()
         if ok: break
     return {"ok":True,"box":[r.x,r.y,r.x+r.width,r.y+r.height],"clear":ok}
 def also(k):
@@ -141,23 +163,46 @@ def inside(k):
     if o.get_role_name() in("entry","text"): o.clear_cache(); return o.get_state_set().contains(S.FOCUSED)
     p=o.get_parent(); p.clear_cache(); return p.get_state_set().contains(S.FOCUSED) or any(p.get_child_at_index(i).get_state_set().contains(S.FOCUSED) for i in range(min(p.get_child_count(),2000)))
 def main(W,H,limit=1.5):
-    out=[]; t0=time.time(); n=0; OBJ.clear(); top=[None,False]; web=[]; low=[]; held=[]; doc=[]; page={}; more={}; say=[]; boxes=[]
+    out=[]; t0=time.time(); n=0; OBJ.clear(); top=[None,False]; web=[]; low=[]; held=[]; doc=[]; page={}; more={}; say=[]; boxes=[]; lab=[None,None]; tabs=[]; btn=[]          # lab: the last label and the last text of a web page; tabs: the tables it is in; btn: its buttons and links with the place they belong to
     def add(o,role,st,**k):
-        r=o.get_extents(Atspi.CoordType.SCREEN); name=(o.get_name() or "").strip()
+        r=o.get_extents(Atspi.CoordType.SCREEN); name=held[-1][1] if HAND and over[1] and mine[0] else (o.get_name() or "").strip()
         if not name and role in("push button","toggle button","combo box","check box","entry","menu item","check menu item","radio menu item","button","switch") or MOUSE and not name and role=="spin button": name=label(o)
         if role in("combo box","entry","text","spin button") and not k:          # a drop-down or field often has no name; its content tells what it is
             v=words(o)
             if not v and o.get_selection_iface() and (c:=o.get_selection_iface().get_selected_child(0)): v=c.get_name()
-            if HAND and role=="combo box" and not v.strip("\ufffc "): v=value(o)
+            if HAND and role=="combo box" and not v.strip("\ufffc "): v=held[-1][2] if over[1] and mine[0] else value(o)
             k={"text":v or ""}
         if role=="text" and not name: return
-        if r.width>3 and r.height>3 and (name or k or role in("push button","toggle button")): out.append({"role":role,"name":name,"box":[r.x,r.y,r.x+r.width,r.y+r.height],"on":any(st.contains(x) for x in (S.PRESSED,S.CHECKED)),"sel":st.contains(S.SELECTED) or st.contains(S.FOCUSED) and not (MOUSE and not k and role in("cell","list item")),"off":not st.contains(S.SENSITIVE),"foc":st.contains(S.FOCUSED),"act":way(o,role,st),"active":top[0],"k":len(OBJ),**({"pop":over[0],"web":over[1],**({"f":len(held)-1} if over[1] and mine[0] else {})} if HAND else {}),**k}); OBJ.append(o)
+        if r.width>3 and r.height>3 and (name or k or role in("push button","toggle button")): out.append({"role":role,"name":name,"box":[r.x,r.y,r.x+r.width,r.y+r.height],"on":any(st.contains(x) for x in (S.PRESSED,S.CHECKED)),"sel":st.contains(S.SELECTED) or st.contains(S.FOCUSED) and not (MOUSE and not k and role in("cell","list item")),"off":dead(st),"foc":st.contains(S.FOCUSED),**({"ro":True} if HAND and over[1] and st.contains(S.READ_ONLY) else {}),"act":way(o,role,st),"active":top[0],"k":len(OBJ),**({"pop":over[0],"web":over[1],**({"f":len(held)-1} if over[1] and mine[0] else {"b":len(btn)-1} if over[1] and btn and role in("push button","button","link") else {})} if HAND else {}),**k}); OBJ.append(o)
     over=[False,False]; mine=[False]          # mine: the last field noted is the control at hand
+    def title(o,role):
+        """The name of a field. If the page does not tie a label to it: the heading of its column with the number of its row, or the label or text next to it. A hint such as "Enter text" is no name."""
+        nm=" ".join((o.get_name() or label(o)).split())
+        if role in("check box","radio button","switch") and nm: return nm
+        if tied(o): lab[0]=None; return nm
+        b=o.get_extents(Atspi.CoordType.SCREEN); T=tabs[-1] if tabs else None
+        if T and T["row"]:
+            c=b.x+b.width/2; h=next((n for x,y,n in T["head"] if x<=c<=y and n),None)
+            if h: return " ".join(x for x in (T["cap"],str(T["row"]),h) if x)
+        for l in (lab[0],None if nm else lab[1]):
+            if l and near(l[1],b): return l[0]
+        return nm
+    def ahead(o,role):
+        """Notes labels, headings of columns and rows on the way to the fields."""
+        if role in("label","static","table","column header"): b=o.get_extents(Atspi.CoordType.SCREEN)
+        if role=="label":
+            v="".join(x for x,_ in texts(o,[])).strip("*＊:： "); lab[0]=(v,b) if v else lab[0]
+        elif role=="static" and (v:=" ".join((o.get_name() or "").split()).strip("*＊:： ")): lab[1]=(v,b)
+        elif role=="table": l=next((l for l in lab if l and near(l[1],b)),None); tabs.append({"cap":l[0] if l else "","head":[],"row":0,"new":False})
+        elif role=="table row" and tabs: tabs[-1]["new"]=True
+        elif role=="table cell" and tabs and tabs[-1]["new"]: tabs[-1]["row"]+=1; tabs[-1]["new"]=False
+        elif role=="column header" and tabs: tabs[-1]["head"].append((b.x,b.x+b.width," ".join((o.get_name() or "").split()).strip("*＊:： ")))
+        elif role in("push button","button","link") and (v:=" ".join((o.get_name() or "").split())): btn.append([role,v,f'{tabs[-1]["cap"]} {tabs[-1]["row"]}'.strip() if tabs and tabs[-1]["row"] else lab[0][0] if lab[0] else "",None])
     def hold(o,role,st):          # what a field of a web page holds, on the screen or not
-        if role in("entry","text","combo box","spin button","password text"): v=value(o) if role=="combo box" and not words(o).strip("\ufffc ") else words(o,300)
+        if role in("entry","text","combo box","spin button","password text"): v=value(o) or picked(o) if role=="combo box" and not words(o).strip("\ufffc ") else words(o,300)
         elif role in("check box","radio button","switch"): v=st.contains(S.CHECKED)
         else: return
-        if role!="text" or st.contains(S.FOCUSABLE): held.append([role," ".join((o.get_name() or label(o)).split()),v,*([choices(o)] if role=="combo box" else [])])
+        if role!="text" or st.contains(S.FOCUSABLE): held.append([role,title(o,role),v,choices(o) if role=="combo box" else [],dead(st)])
     def table(o):
         t=o.get_table_iface(); c=o.get_component_iface(); b=c.get_extents(Atspi.CoordType.SCREEN); f=None
         for dx,dy in ((60,30),(120,60),(20,10)):          # first cell on screen
@@ -187,10 +232,23 @@ def main(W,H,limit=1.5):
             if HAND and page_ is not None:           # the words of a web page, on the screen or not
                 here=st.contains(S.SHOWING); nm=" ".join((o.get_name() or "").split())
                 if role=="static" and nm and len(web)<400: web.append([nm[:4000],here])
-                over[1]=True; i_=len(held); hold(o,role,st); mine[0]=len(held)>i_
+                over[1]=True; i_=len(held); ahead(o,role); hold(o,role,st); mine[0]=len(held)>i_
+                if role=="table":
+                    try: return inner(o,d,box,zone,page_,st,role,k,here,nm)
+                    finally: tabs.pop()
+                return inner(o,d,box,zone,page_,st,role,k,here,nm)
+            inner(o,d,box,zone,page_,st,role,k,True,"")
+        except Exception: pass
+    def inner(o,d,box,zone,page_,st,role,k,here,nm):
+        nonlocal n
+        try:
+            if HAND and page_ is not None:
                 if not here:
                     r=o.get_extents(Atspi.CoordType.SCREEN)
-                    if role in OK and role not in("menu item","paragraph") and nm and r.y>=page_ and len(low)<14: low.append([role,nm[:50]])
+                    if mine[0] and role!="password text" or role in("push button","button"):          # fields and buttons that are not in view: they can be used, the harness scrolls to them
+                        j=len(out); add(o,role,st)
+                        if len(out)>j: out[-1]["far"]="further down" if r.y>=page_ else "further up" if r.y+r.height<100 else "to the side"
+                    elif role in OK and role not in("menu item","paragraph") and nm and r.y>=page_ and len(low)<14: low.append([role,nm[:50],len(btn)-1 if role=="link" else None])
                     for i in range(min(k,400)) if role!="combo box" else ():
                         if (c:=o.get_child_at_index(i)): walk(c,d+1,box,zone,page_)
                     return
@@ -222,7 +280,7 @@ def main(W,H,limit=1.5):
                 e=o.get_extents(Atspi.CoordType.SCREEN); boxes.append({"role":"input box" if HAND and zone=="bar" else "box","in":v,"name":v,"text":"","box":[e.x,e.y,e.x+e.width,e.y+e.height],"on":False,"sel":st.contains(S.SELECTED),"off":False,"foc":False,"act":None,"active":True,"k":len(OBJ)}); OBJ.append(o)
             if HAND and role=="panel" and (o.get_name() or "").startswith("Slide ") and (o.get_parent().get_name() or "")=="Slides View": add(o,"slide",st)
             if role=="table" and k>BIG: return table(o)
-            if role=="table cell": add(o,"cell",st)
+            if role=="table cell" and not (HAND and page_ is not None and holds(o)): add(o,"cell",st)
             elif role=="text" and st.contains(S.FOCUSABLE) and st.contains(S.SINGLE_LINE): add(o,"entry",st)
             elif role in OK: add(o,role,st)
             if role=="combo box" and not st.contains(S.EXPANDED): return       # closed
@@ -234,6 +292,11 @@ def main(W,H,limit=1.5):
     for i in range(D.get_child_count()):
         a=D.get_child_at_index(i)
         if a: app.append([a.get_name(),a.get_toolkit_name()]); walk(a)
+    of={}; [of.setdefault((a,b),set()).add(c) for a,b,c,_ in btn]          # buttons with the same name in different places are told apart by the place
+    full=lambda i,n:f"{n} ({btn[i][2]})" if i is not None and i<len(btn) and btn[i][2] and btn[i][1]==" ".join(n.split()) and len(of[btn[i][0],btn[i][1]])>1 else n
+    for x in out:
+        if "b" in x: x["name"]=full(x.pop("b"),x["name"])
+    low[:]=[[a,full(i,b)] for a,b,i in low]
     return {"apps":app,"items":out,"doc":doc,"page":page,"more":more,"say":say,"boxes":boxes,**({"web":web,"low":low,"form":held} if HAND else {}),"nodes":n,"cut":n>4000 or time.time()-t0>limit,"ms":(time.time()-t0)*1e3}
 def pick(o,a,b):
     """Select the characters a..b of a text; the cursor ends up behind them."""
@@ -253,7 +316,29 @@ def look(w,h):
     keep=OBJ[:]
     try: return main(w,h)
     finally: SEEN[:]=OBJ; OBJ[:]=keep
+def now(k):
+    """One field of the last look: what it holds, whether the keyboard is in it."""
+    o=SEEN[k]; o.clear_cache(); st=o.get_state_set(); role=o.get_role_name(); return {"ok":True,"foc":st.contains(S.FOCUSED),"v":st.contains(S.CHECKED) if role in("check box","radio button","switch") else value(o) or picked(o) if role=="combo box" and not words(o).strip("\ufffc ") else words(o,300)}
+def where(t):
+    """The places on the screen that show exactly this text, outside of fields: the choices of an open list, the hits of a search."""
+    out=[]; seen=0
+    def go(o,d=0):
+        nonlocal seen
+        seen+=1
+        if d>40 or seen>4000: return
+        st=o.get_state_set(); role=o.get_role_name()
+        if role=="static" and st.contains(S.SHOWING) and " ".join((o.get_name() or "").split())==t:
+            r=o.get_extents(Atspi.CoordType.SCREEN); p=o; w=None
+            for _ in range(5):
+                p=p.get_parent()
+                if not p: break
+                a=p.get_action_iface(); w=w or ("click" if a and any(a.get_action_name(i) in("click","press","jump","select") for i in range(a.get_n_actions())) else None)
+            if r.width>1 and r.height>1: out.append([[r.x,r.y,r.x+r.width,r.y+r.height],w])
+        for i in range(min(o.get_child_count(),400)):
+            c=o.get_child_at_index(i)
+            if c: go(c,d+1)
+    D=Atspi.get_desktop(0); [go(a) for a in (D.get_child_at_index(i) for i in range(D.get_child_count())) if a]; return {"at":out}
 for l in sys.stdin:
-    try: r=put(*json.loads(l[4:])) if l.startswith("put ") else aim(int(l.split()[1])) if l.startswith("aim") else look(*map(int,l.split()[1:])) if l.startswith("look") else also(int(l.split()[1])) if l.startswith("also") else state(int(l.split()[1])) if l.startswith("state") else do(int(l.split()[1])) if l.startswith("do") else {"focus":inside(int(l.split()[1]))} if l.startswith("in") else pick((SEEN if l.startswith("seen") else OBJ)[int(l.split()[1])],int(l.split()[2]),int(l.split()[3])) if l.startswith(("pick","seen")) else cell(int(l.split()[1]),int(l.split()[2])) if l.startswith("cell") else main(*map(int,l.split()))
+    try: r=now(int(l.split()[1])) if l.startswith("now") else where(json.loads(l[6:])) if l.startswith("where") else put(*json.loads(l[4:])) if l.startswith("put ") else aim(int(l.split()[1])) if l.startswith("aim") else look(*map(int,l.split()[1:])) if l.startswith("look") else also(int(l.split()[1])) if l.startswith("also") else state(int(l.split()[1])) if l.startswith("state") else do(int(l.split()[1])) if l.startswith("do") else {"focus":inside(int(l.split()[1]))} if l.startswith("in") else pick((SEEN if l.startswith("seen") else OBJ)[int(l.split()[1])],int(l.split()[2]),int(l.split()[3])) if l.startswith(("pick","seen")) else cell(int(l.split()[1]),int(l.split()[2])) if l.startswith("cell") else main(*map(int,l.split()))
     except Exception as e: r={"apps":[],"items":[],"error":repr(e)[:200],"ms":0,"ok":False,"focus":False}
     print(json.dumps(r),flush=True)

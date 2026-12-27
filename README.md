@@ -27,6 +27,17 @@ The program did 43 of the 80 jobs without any request to the model, all of them 
 
 This is the third run. The first two, with other data, showed faults that were then fixed, so they are kept but are not the result: in `repeat.jsonl` the redesigned site was never learned again; in `repeat2.jsonl` (76/80 and 78/80) choices of open lists were taken for covered, and once the model entered an order a second time because the site had stored a wrong date. The program now never sends the same data twice within a job.
 
+**A long approval form ten times in a row** (`hand/approval.py`, `hand/forms.py`). A practice copy of a DingTalk approval form, drawn on this machine from the definition of a form with the same kind of components (antd): labels not tied to their fields, drop-downs and calendars drawn by the page, tables that get rows by a button, a search window for people, fields that only appear after a certain choice. The names in the job are not the labels of the form; data, number of rows and optional fields differ every time; after the sixth time fields and columns are in another order. Nothing was ever submitted. Three chains of ten, each with memory and without:
+
+| | invented purchase form, 9 to 22 values (`results/forms.jsonl`) | a real form of 27 fields, 16 to 42 values (only these totals are published) |
+|---|---|---|
+| right, without / with memory | 29/30 / **30/30** | 26/30 / **30/30** |
+| tokens per form, without / with memory | 17,325 / **4,529** | 45,061 / **13,010** |
+| tokens with memory, 1st / 3rd to 6th / 7th to 10th / 10th time | 15,529 / 2,435 / 1,364 / **0** | 38,254 / 9,423 / 5,445 / **0** |
+| median time, without / with memory | 31.0 s / 24.1 s | 65.3 s / 53.3 s |
+
+For forms the memory works field by field: a value that went into the same field twice is entered by the program from then on, whatever else is in the job; only the rest goes to the model. "Right" means every field and row, compared with what the page really held. Of the five forms that were not right four were reported as stuck; in one the model put an amount into the neighbouring field and said it was done. The answer therefore names the field of every value (`fields`); look at it the first times. The real form ran before the last small fix (waiting until the search window stands still), the purchase form after it. It is a copy, not the real page: the window for people is imitated, and faults of the copy itself were repaired on the way.
+
 **Eight public practice pages, three jobs each** (`results/public.jsonl`): 24 of 24 right, 12 of them on four pages not used while the hand was being fixed, although the four had been tried once before the last fixes. The third job was done from memory on 7 of the 8 pages.
 
 **The older desktop tasks** (`results/hand_old_tasks.jsonl`): the faults found by comparing with OSWorld's agent are fixed in a new mode, `autocheck4`. On new variants of the 20 kinds of the third batch it gets 27 of 40, the version before 19 of 40 (9 won, 1 lost, p = 0.02), damages 2 instead of 5 and needs 22,910 tokens per task instead of 27,561. These kinds had been studied, so this shows that the faults are fixed, not how it does on unknown tasks; OSWorld's agent was not run again.
@@ -39,6 +50,7 @@ Limits: the practice site is small, clean and written by the same author as the 
 export LLM_API_KEY=...
 cd hand
 python test_hand.py               # checks without a model
+APPROVAL_LIB=<folder with antd and react> python test_hand.py approval       # see approval.py for the files
 python repeat.py --first 9 --out ../results/mine.jsonl       # the experiment below, with new data
 claude --mcp-config mcp.json      # {"mcpServers":{"hand":{"command":"python","args":["/path/to/hand/server.py"]}}}
 ```
@@ -121,6 +133,7 @@ python rivals_summary.py new3.jsonl
 | `hand/hand.py`, `hand/server.py` | the hand: job in, evidence out, memory; and the connector (MCP) for a conversation |
 | `hand/hold.py` | read-only browser for systems in real use |
 | `hand/office.py`, `hand/repeat.py`, `hand/public.py` | practice site and experiments |
+| `hand/approval.py`, `hand/approval.html`, `hand/forms.py` | practice approval form and its ten-times run |
 | `bench/desk.py`, `bench/realdesk.py` | private desktops for the tests |
 | `bench/apptask.py`, `bench/newtasks.py`, `bench/newtasks2.py`, `bench/newtasks3.py` | tasks and judges |
 | `bench/rivals.py` | the comparison with other projects |

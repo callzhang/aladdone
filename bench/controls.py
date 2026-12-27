@@ -40,6 +40,7 @@ def fix(items,apps,mouse=False,hand=False):
 def judge(items,W,H,cut=False):
     """Why the list cannot be used, or None. Only the harness decides this; the model is not asked."""
     if cut: return "too large to read in time"
+    items=[x for x in items if not x.get("far")]
     if len(items)<5: return "almost no controls"
     c=collections.Counter(tuple(x["box"][:2]) for x in items)
     if max(c.values())>max(4,.2*len(items)): return "many controls at one position"
@@ -55,12 +56,12 @@ def direct(items):
     return out if len(out)>1 else None
 def write(items,W,H,doc=(),more=None):
     at={}; out=[]; cells={}; n=0; mid=lambda b:b and ((b[0]+b[2])/2,(b[1]+b[3])/2)
-    items=[x for x in items if not x["box"] or 0<=mid(x["box"])[0]<W and 0<=mid(x["box"])[1]<H]; twice=collections.Counter(x["name"] for x in items if "cell" not in x)
+    far=[x for x in items if x.get("far")]; items=[x for x in items if not x.get("far") and (not x["box"] or 0<=mid(x["box"])[0]<W and 0<=mid(x["box"])[1]<H)]+far; twice=collections.Counter(x["name"] for x in items if "cell" not in x)
     for x in items:
         if "cell" in x: cells[x["cell"]]=x; continue
         if n>=MAX: continue
         n+=1; p=mid(x["box"]); r=SHORT.get(x["role"],x["role"]); nm=" ".join(x["name"].split())[:60]; v=x.get("text",""); at[f"ID{n}"]=(p,f'{r} "{nm or v}"',x.get("k"))
-        out.append(f'id{n} {r}'+(f' "{nm}"' if nm else "")+(f' = "{v}"' if v and v!=nm else "")+(" (on)" if x["on"] else "")+(" (selected)" if x["sel"] and p else " (selected)" if not p and x["sel"] and not x.get("foc") else " (has the keyboard)" if not p and x.get("foc") else "")+(" (disabled)" if x["off"] else "")+(f" at {p[0]/W*1000:.0f} {p[1]/H*1000:.0f}" if p and (not nm or twice[x["name"]]>1) else ""))
+        out.append(f'id{n} {r}'+(f' "{nm}"' if nm else "")+(f' = "{v}"' if v and v!=nm else "")+(" (on)" if x["on"] else "")+(" (selected)" if x["sel"] and p else " (selected)" if not p and x["sel"] and not x.get("foc") else " (has the keyboard)" if not p and x.get("foc") else "")+(" (disabled)" if x["off"] else "")+(f" ({x['far']})" if x.get("far") else f" at {p[0]/W*1000:.0f} {p[1]/H*1000:.0f}" if p and (not nm or twice[x["name"]]>1) else ""))
     text="Controls on this screen:\n"+"\n".join(out)
     if cells:
         split=lambda a:(a.rstrip("0123456789"),int(a[len(a.rstrip("0123456789")):])); full=[split(a) for a,x in cells.items() if x["text"]]; key=lambda c:(len(c),c)
@@ -159,6 +160,7 @@ def cursor(r):
             c=p["caret"]; w="at its start" if c==0 else "at its end" if c>=len(p["text"]) else f'in the middle, after "{p["text"][max(0,c-15):c]}"'; return f'The text cursor is in the paragraph "{short(p["text"])}", {w}.'
 class Controls:
     RETRY=10         # seconds before an app that reports no usable positions is asked again; other reasons may pass at once (a page still loading)
+    WEB=None         # which controls are listed, if not all
     PARAS=True       # list the paragraphs of a text document; the harness puts the cursor at their start
     DIRECT=True      # use such an app through its own actions instead of falling back to the enlarged screen
     def __init__(s,d): s.d=d; s.how=None; s.first=s.last=s.now=None; s.p=None; s.ms=0; s.why=None; s.until=0
@@ -248,7 +250,10 @@ class Controls:
     def read(s):
         t=time.time(); s.ms=0; s.now=None
         if t<s.until: return None
-        r=s.raw() or {"items":[],"apps":[],"cut":True}; s.now=r if r["items"] and not r.get("cut") else None; items=fix(r["items"]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE,s.HAND); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
+        r=s.raw() or {"items":[],"apps":[],"cut":True};
+        for x in r["items"] if s.WEB else ():          # half in view: the middle, where a click goes, is not
+            if x.get("web") and x["box"] and not x.get("far") and not 0<=(x["box"][1]+x["box"][3])/2<s.d.H: x["far"]="further down" if x["box"][1]>0 else "further up"
+        s.now=r if r["items"] and not r.get("cut") else None; items=fix([x for x in r["items"] if s.WEB is None or s.WEB(x)]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE,s.HAND); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
         if s.MOUSE:              # whether such an item is selected is known; that it also has the keyboard would only hide it
             for x in items: x["foc"]=x.get("foc") and x["role"] not in("cell","list item")
         if s.why=="many controls at one position" and s.DIRECT and (x:=direct(items)): s.how="direct"; return s.said(write(x,s.d.W,s.d.H),r)

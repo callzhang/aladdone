@@ -29,7 +29,7 @@ def web():
     assert 'drop-down "Customer" = "Choose a customer"' in t[0][0],t[0][0]; assert 'text appeared: "Choose a customer."' in t[2][1],t[2][1]; assert "Orders" in t[3][1] and "6 orders shown" in t[3][1],t[3][1]; assert "O-2103 was deleted" in t[5][1],t[5][1]; assert len(a.got["orders"])==5 and L.came and L.history,L.came
 def below():
     """What is further down a page is named, and can be reached."""
-    L,a,t,r=loop("web","new",lambda L,a:"c "+nid(L,'link "Expenses"')+"\n","scroll down 10\n","w\n",setup=lambda L,a:L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or time.sleep(1)); assert "Further down this page" in t[0][0] and 'button "Save order"' in t[0][0].split("Further down")[1],t[0][0][-400:]
+    L,a,t,r=loop("web","new",lambda L,a:"c "+nid(L,'link "Expenses"')+"\n","scroll down 10\n","w\n",setup=lambda L,a:L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or L.d.key("ctrl+plus") or time.sleep(1)); assert 'button "Save order" (further down)' in t[0][0],t[0][0][-400:]
 test_mouse.ALL[:]=[paper,slides,size,freeze,web,below]
 if __name__=="__main__":
     W=[f for f in test_mouse.ALL if not sys.argv[1:] or f.__name__ in sys.argv[1:]]

@@ -15,12 +15,12 @@ atexit.register(close)
 async def hand_do(goal:str,values:dict[str,Any]={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[])->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
 
-    goal: what to do, in one or two sentences, without the data. values: every piece of data to enter or choose, by name, exactly as it should appear (dates in the format of the page, yes/no for checkboxes).
+    goal: what to do, in one or two sentences, without the data. values: every piece of data to enter or choose, by name, exactly as it should appear (dates in the format of the page, yes/no for checkboxes). Rows of a table in the form: a list, e.g. {"parts":[{"name":"lamp","number":"2"},{"name":"desk","number":"1"}]}.
     url: the page to start from; leave it out to continue on the page that is open. skill: a short stable name for this kind of job (look at hand_skills first and use the same name and the same value names again).
     background: only what the hand needs to know to do this. limits: what it must not do. expect: texts that must be on the page at the end if the page works correctly; work them out yourself beforehand. They are compared by the program and not shown to the hand.
     allow: names of buttons that cannot be undone (delete, send, submit, pay ...) and that THE USER has agreed to. Never fill this in without the user's OK; without it the hand stops there and says so.
 
-    The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; expect: for each text whether it is on the page; screen: the words on the page.
+    The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; fields: in which field it is, check this the first times, a value in the wrong field is learned too; expect: for each text whether it is on the page; screen: the words on the page.
     Reading it as a test result: entered all true and an expected text missing, or "no reaction": a fault of the page. entered false somewhere: the hand's mistake, not a fault of the page; run it again."""
     if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     def work():

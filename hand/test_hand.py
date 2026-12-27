@@ -73,7 +73,7 @@ def lent():
 def covered():
     """A bar over the button, a password, two fields without names; and a page where nothing can be reached is not called faulty."""
     p=(Path(__file__).parent/"cover.html").as_uri(); V=[{"user":"ada","password":"blue42","street":"1 Elm Road","city":"Porto"},{"user":"bo","password":"green777","street":"2 Oak Road","city":"Oslo"},{"user":"cy","password":"red1","street":"3 Fir Road","city":"Ghent"}]; b=new()
-    f=lambda v:lambda L:(lambda E:f"set {nid(L,'User')} {v['user']}\nset {nid(L,'Password')} {v['password']}\nset {E[0]} {v['street']}\nset {E[1]} {v['city']}\nc {nid(L,'Sign me up')}\n")([k.lower() for k,x in L.ctl.at.items() if x[1] in('field ""',)][-2:])
+    f=lambda v:lambda L:f"set {nid(L,'User')} {v['user']}\nset {nid(L,'Password')} {v['password']}\nset {nid(L,'Street')} {v['street']}\nset {nid(L,'City')} {v['city']}\nc {nid(L,'Sign me up')}\n"
     for i,v in enumerate(V):
         h=Hand(p,b)
         try:
@@ -113,7 +113,36 @@ def held():
         assert js("try{new WebSocket('ws://127.0.0.1:1');'open'}catch(e){e.message}")=="held"; time.sleep(2); assert not o.log and len(h.hold.held)>=4,(o.log,h.hold.held)
         c=h.d.ps[-1]; h.hold.got=lambda m:1/0; js_=h.hold.send("Target.getTargets"); c.wait(5); assert h.hold.dead
     finally: h.close(); o.close()
-ALL=[held,learns,once,faults,asks,lent,covered,left]
+def approval():
+    """A form whose labels are only text next to the fields, with tables, a calendar, a search window for people and fields that come later. Rows are learned as one row; nothing is submitted."""
+    import time
+    from approval import Approval, LIB
+    from forms import wrong
+    if not (LIB/"antd.min.css").exists(): return "SKIPPED: set APPROVAL_LIB, see approval.py"
+    u=lambda n,g,k,w:{"名字":n,"配置":g,"数量":k,"给谁":w}; L_=("设备名称","设备等级","数量","使用人"); T="采购明细"
+    def fits(o,kind,name,day,rows,ship,why,old=""): time.sleep(.3); assert not o.log and not (x:=wrong(o.form,o.held(),{"采购类型":kind,"采购名称":name,"期望到货时间":day,T:[dict(zip(L_,r.values())) for r in rows],"运输费用":ship,"采购理由":why,**({"原采购单号":old} if old else {})})),(x,o.log)
+    X=lambda kind,name,day,rows,ship,why,**k:{"goal":"填写这张申请，不要提交。","skill":"buy","values":{"类型":kind,"买什么":name,"哪天要":day,"设备":rows,"运费":ship,"原因":why,**k}}
+    first=lambda j:lambda L:(lambda n,v:"".join(f"set {n[a]} {b}\n" for a,b in (("采购名称",v["买什么"]),("期望到货时间",v["哪天要"]),(T+" 1 设备名称",v["设备"][0]["名字"]),(T+" 1 设备等级",v["设备"][0]["配置"]),(T+" 1 数量",v["设备"][0]["数量"]),(T+" 1 使用人",v["设备"][0]["给谁"]),("运输费用",v["运费"]),("采购理由",v["原因"]),("采购类型",v["类型"])))+f"c {n['+ 添加']}\nset id3 no\n")(ids(L),j["values"])
+    ids=lambda L:{x[1].split('"')[1]:k.lower() for k,x in L.ctl.at.items() if '"' in x[1]}
+    second=lambda j:lambda L:(lambda n,r:T+" 2 数量" in n or exec("raise AssertionError(x)",{"x":(L.shown[-1][1],L.reports[-1],[*n])}) or "")(ids(L),0) and (lambda n,r:f"set {n[T+' 2 设备名称']} {r['名字']}\nset {n[T+' 2 设备等级']} {r['配置']}\ns {n[T+' 2 数量']}\nt {r['数量']}\nset {n[T+' 2 使用人']} {r['给谁']}\n")(ids(L),j["values"]["设备"][1])
+    a=X("首次采购","测试手机","2027-03-28",[u("屏幕","标准","3","陆一鸣"),u("键盘","标准","5","林若溪")],"120","旧的坏了"); b=X("首次采购","显示器","2027-11-02",[u("支架","高配","3","唐思齐"),u("线缆","标准","8","陆一鸣然")],"77","新人入职")
+    c=X("首次采购","服务器","2027-06-30",[u("机箱","高配","2","周明远"),u("硬盘","标准","2","周明远"),u("内存","高配","9","许安澜")],"900","扩容"); e=X("追加采购","交换机","2027-01-09",[u("光模块","高配","4","顾清和")],"15","第二批",旧单号="5521"); B_=new()
+    def on(look,f):
+        t=At.__new__(At); t.o=Approval(look=look); t.h=None
+        try: t.h=Hand(t.o.url,B_); return f(t)
+        finally: t.h and t.h.close(); t.o.close()
+    def one(t):
+        r=t.do(a,first(a),second(a)); assert r["state"]=="done" and all(r["entered"].values()) and r["learned"]=="trial",(r,t.h.L.reports); fits(t.o,*a["values"].values()); assert r["fields"]["设备 2 给谁"]==T+" 2 使用人",r
+    def wrongs(t):
+        r=t.do({"goal":"提交","values":{}},lambda L:f"c {nid(L,'提 交')}\n"); assert r["state"]=="needs your OK" and not t.o.log,r
+        r=t.do({"goal":"改使用人","values":{"谁":"陆一"}},lambda L:f"set {nid(L,T+' 1 使用人')} 陆一\n"); assert "not one of the choices" in str(t.h.L.reports) and not r["entered"]["谁"] and t.o.held()[T][0]["使用人"] in("",None),(r,t.h.L.reports)
+    ex=ThreadPoolExecutor(3); w=ex.submit(on,1,wrongs); on(1,one)
+    def two(t): r=t.do(b,first(b),second(b)); assert r["learned"]=="ready",(r,B_.all); fits(t.o,*b["values"].values()); w=json.dumps(B_.all,ensure_ascii=False); assert "设备 # 给谁" in w and "唐思齐" not in w,w
+    on(1,two)
+    def three(t): r=t.do(c); assert r["by"]=="program" and r["calls"]==0 and r["state"]=="done",r; fits(t.o,*c["values"].values())
+    def four(t): r=t.do(e,lambda L:f"set {nid(L,'原采购单号')} 5521\n"); assert r["by"]=="program, then model" and r["calls"]<4 and r["state"]=="done" and B_.all["buy"][0]["bad"]==0,(r,t.h.L.reports); fits(t.o,*[*e["values"].values()][:6],"5521")
+    [x.result() for x in (ex.submit(on,2,three),ex.submit(on,2,four),w)]
+ALL=[approval,held,learns,once,faults,asks,lent,covered,left]
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception: return f.__name__,"FAILED",traceback.format_exc()[-2600:]

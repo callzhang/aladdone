@@ -26,7 +26,37 @@ def named(r):
     n=collections.Counter(); out=[]
     for x in r.get("form") or []: n[x[0],x[1]]+=1; out.append((x[0],x[1]+(f"#{n[x[0],x[1]]}" if n[x[0],x[1]]>1 else "")))
     return out
-def form(r): return {k:x[2] for k,x in zip(named(r),r.get("form") or [])}
+def form(r): return {k:x[2] for k,x in zip(named(r),r.get("form") or []) if not (len(x)>4 and x[4])}          # without those the page fills in itself
+def plain(t): return re.sub(r"(?<=[\u4e00-\u9fff]) (?=[\u4e00-\u9fff])","",flat(t))          # some pages write "提 交" on their buttons
+def risky(t): return bool(RISK.search(plain(t)))
+ROW=re.compile(r"(.+) (\d+) (.+)"); every=lambda t:ROW.sub(r"\1 # \3",t) if ROW.fullmatch(t) else t          # "parts 2 name": the name in row 2 of the parts
+def row(t): m=ROW.fullmatch(t); return m and int(m[2])
+def calendar(T): return len({w for w in T if re.fullmatch(r"[1-9]|[12]\d|3[01]",w)})
+def spread(V):
+    """Rows of a table become single values: {"parts":[{"name":"a"},{"name":"b"}]} -> parts 1 name, parts 2 name."""
+    out={}
+    for k,v in V.items():
+        if isinstance(v,list): out.update({f"{k} {i} {a}":b for i,x in enumerate(v,1) for a,b in x.items()})
+        else: out[k]=v
+    return {k:v if isinstance(v,bool) else flat(v) for k,v in out.items()}
+def holders(f,values):
+    """Which value each field of a form holds: {field: key}, "?" where that cannot be told. Row 2 holds values of row 2; what is unclear in one row may be clear in another."""
+    C={}
+    for (role,name),v in f.items():
+        if role in("check box","switch"): K=[slot(role,name,v,values)]; K=[k for k in K if k]
+        else: K=[k for k,w in values.items() if yes(w) is None and flat(w) and (flat(w)==flat(v) if role!="password text" else SECRET.search(k) and len(flat(w))==len(v or ""))]; K=[k for k in K if row(k)==row(name)] or ([] if row(name) and any(row(k) for k in values) else K)
+        if K: C[role,name]=set(K)
+    G={}
+    for (role,name),K in C.items(): G.setdefault((role,every(name)),[]).append({every(k) for k in K})
+    for (role,name),K in C.items():
+        if len(K)>1 and len(k:=set.intersection(*G[role,every(name)]))>0: C[role,name]={x for x in K if every(x) in k}
+    for _ in range(len(C)):
+        one={next(iter(K)) for K in C.values() if len(K)==1}; n={k:K-one for k,K in C.items() if len(K)>1 and K&one and K-one}
+        if not n: break
+        C.update(n)
+    out={}
+    for (role,name),K in C.items(): k=[x for x in K if words(x)&words(name)] if len(K)>1 else [*K]; out[role,name]=k[0] if len(k)==1 else "?"
+    return out
 def called(x,r):
     """The name under which this control of the list stands in the form."""
     N=named(r); return N[x["f"]][1] if x.get("f") is not None and x["f"]<len(N) and N[x["f"]][0]==x["role"] else flat(x["name"])
@@ -56,12 +86,29 @@ class Book:
     def __init__(s,path=BOOK): s.path=Path(path); s.all=json.loads(s.path.read_text()) if s.path.exists() else {}
     def save(s):
         with s.lock: s.path.parent.mkdir(parents=True,exist_ok=True); t=s.path.with_suffix(".new"); t.write_text(json.dumps(s.all,indent=1,ensure_ascii=False)); t.replace(s.path)
-    def ready(s,key,values): return next((w for w in s.all.get(key,[]) if w["state"]=="ready" and sorted(w["values"])==sorted(values)),None)
+    def ready(s,key,values):
+        """The known way for these values. One that only fills in may also be used with more or fewer values: it fills in the fields it is sure of."""
+        W=[w for w in s.all.get(key,[]) if w["state"]=="ready"]; V={every(k) for k in values}; w=next((w for w in W if "sure" in w),None)
+        if not w: return next((w for w in W if set(w["values"])==V),None)
+        S={f:k for f,k in w["steps"][0]["set"].items() if w["sure"].get(f,0)>1 and k[1:-1] in V}
+        return {"of":w,"steps":[{**w["steps"][0],"set":S}],"values":sorted({k[1:-1] for k in S.values()})} if S else None
+    def fields(s,key,step,values,confirmed):
+        """A job that only fills in: for each field by itself, which value goes there. Twice the same, or confirmed: sure. What was put elsewhere this time is no longer sure."""
+        W=s.all.setdefault(key,[]); w=next((w for w in W if "sure" in w and w["state"]!="old"),None); new=step["set"]
+        if not w: w={"steps":[{"set":{}}],"values":[],"seen":0,"bad":0,"state":"trial","sure":{}}; W.append(w)
+        old=w["steps"][0]["set"]; n=w["sure"]
+        for f in [f for f,k in old.items() if new.get(f,k)!=k or f not in new and k in new.values()]: del old[f]; n.pop(f,0)
+        for f,k in new.items(): old[f]=k; n[f]=max(n.get(f,0)+1,2*confirmed)
+        w["steps"][0]["set"]=dict(sorted(old.items())); step.get("add") and w["steps"][0].setdefault("add",{}).update(step["add"])
+        w["values"]=sorted({k[1:-1] for k in old.values()}); w["seen"]+=1; w["bad"]=0; w["last"]=time.time(); w["state"]="ready" if any(x>1 for x in n.values()) else "trial"; s.save(); return w["state"]
     def learn(s,key,steps,values,confirmed=False):
         """The same way found twice, or confirmed: ready. Another way only waits."""
-        W=s.all.setdefault(key,[]); w=next((w for w in W if w["steps"]==steps),None)
-        if w: w["seen"]+=1
-        else: w={"steps":steps,"values":sorted(values),"seen":1,"bad":0,"state":"trial"}; W.append(w)
+        if len(steps)==1 and "set" in steps[0]: return s.fields(key,steps[0],values,confirmed)
+        W=s.all.setdefault(key,[]); core=lambda S:[{k:v for k,v in x.items() if k!="add"} for x in S]; w=next((w for w in W if core(w["steps"])==core(steps)),None)
+        if w:
+            w["seen"]+=1
+            for a,b in zip(w["steps"],steps): b.get("add") and a.setdefault("add",{}).update(b["add"])
+        else: w={"steps":steps,"values":sorted({every(k) for k in values}),"seen":1,"bad":0,"state":"trial"}; W.append(w)
         w["last"]=time.time()
         if w["state"]!="ready" and (w["seen"]>1 or confirmed):
             for x in W: x["state"]="old" if x["state"]=="ready" else x["state"]          # the newest way that works is the one to use
@@ -74,14 +121,15 @@ class Book:
         if good: return s.learn(key,w["steps"],w["values"],True)
         w["state"]="old"; w["seen"]=0; s.save(); return "forgotten"
     def failed(s,w):
-        w["bad"]+=1
+        w=w.get("of",w); w["bad"]+=1
         if w["bad"]>1: w["state"]="old"; w["seen"]=0
         s.save()
+TYPED=("entry","text","spin button","password text")
 class Loop(DeltaLoop):
-    halt=None; trail=(); hidden=False; allow=(); stop=False; web=True
+    MOST=900; halt=None; trail=(); hidden=False; allow=(); stop=False; web=True
     def look(s): return s.reader and s.reader.ask(f"look {s.d.W} {s.d.H}") or {}
     def under(s,x,y,r):
-        I=[i for i in r.get("items") or [] if i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
+        I=[i for i in r.get("items") or [] if not i.get("far") and i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
     def act(s,k,a,name=None):
         """Every step passes here: note what was pressed and what the form held at that moment, and stop before a step that cannot be undone."""
         r=s.look() if k in "ca" or k=="k" and a in("Return","enter","Enter","space") else None; hit=None
@@ -96,17 +144,17 @@ class Loop(DeltaLoop):
             elif k=="a": hit=next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==a),None)
             else:
                 hit=next((i for i in r.get("items") or [] if i.get("foc") and i["role"] in PRESS+FIELD),None)
-                if hit and hit["role"] in("entry","text","password text"): hit=next((i for i in r["items"] if i["role"] in("push button","button") and i.get("web") and RISK.search(i["name"])),None) or {"role":"key","name":"Return"}
-            if hit and hit["role"]!="key" and hit["role"] in PRESS and RISK.search(hit["name"]) and flat(hit["name"]).lower() not in s.allow: s.halt=flat(hit["name"]); s.skipped=[]; return
+                if hit and hit["role"] in("entry","text","password text"): hit=next((i for i in r["items"] if i["role"] in("push button","button") and i.get("web") and risky(i["name"])),None) or {"role":"key","name":"Return"}
+            if hit and hit["role"]!="key" and hit["role"] in PRESS and risky(hit["name"]) and plain(hit["name"]).lower() not in s.allow: s.halt=flat(hit["name"]); s.skipped=[]; return
             f=form(r)
             if hit and hit["role"] in("push button","button","key") and any(p["press"]==[hit["role"],flat(hit["name"])] and p["form"]==f for p in s.trail) and any(slot(*k_,v,s.values) for k_,v in f.items()): s.over=flat(hit["name"]); s.skipped=[]; return          # the same data would be sent a second time
         super().act(k,a,name)
         if hit and hit.get("role") in PRESS+("key",) and not (hit.get("pop") and s.last_field):
-            s.trail=[*s.trail,{"press":[hit["role"],flat(hit["name"])],"web":hit.get("web"),"form":form(r),"page":page(r),"there":[[i["role"],flat(i["name"])] for i in r.get("items") or []]}]
+            s.trail=[*s.trail,{"press":[hit["role"],flat(hit["name"])],"web":hit.get("web"),"form":form(r),"page":page(r),"there":[[i["role"],flat(i["name"])] for i in r.get("items") or []]}]; s.kept={}
             if s.web and hit.get("role")!="menu item": s.rest((page(r),form(r)))
         elif k=="c" and not hit: s.hidden=True                # a place without a name cannot be found again
         s.last_field=bool(hit and hit.get("role")=="combo box")
-    last_field=False; covered=""; over=""; values={}
+    grown=held=cal=None; kept={}; told_=0; more_=False; last_field=False; covered=""; over=""; values={}
     def aim(s,x):
         """Where to click to reach this control, None if something covers it. Pages have bars that lie over what is below them."""
         if not x.get("web"): return center(x["box"])
@@ -122,70 +170,156 @@ class Loop(DeltaLoop):
         return r
     def step(s):
         """Look only when the page has come to rest: a list read while it is changing lacks controls."""
-        s.reader.still(.15,1.5) if s.reader else None; s.rest()
+        s.grown=None; s.reader.still(.15,1.5) if s.reader else None; s.rest()
+        if s.cal and s.held and s.held not in s.odd: s.d.key("Escape"); s.cal=None; time.sleep(.2); s.fail(f'Do not pick days in the calendar. Set the field "{s.held[1]}" to the date with a set line; the harness types it and closes the calendar.')
         super().step()
-    def put(s,x,want,again=None):
-        """Make a field of a web page hold this value: clear it, type or choose, and look whether it does. Returns what went wrong, or None."""
-        d=s.d; role,name=x["role"],called(x,s.look()); now=lambda r:form(r).get((role,name)); r={}
+        for (role,name),v in s.lost() if s.kept else ():
+            r=s.look(); x=next((i for i in r.get("items") or [] if i["role"]==role and called(i,r)==name and i.get("web")),None); s.kept.pop((role,name))
+            if x and not form(r).get((role,name)) and (role,name) not in s.again and v in map(flat,s.values.values()): s.again.add((role,name)); bad=s.put(x,v,None,r,name)          # emptied by the page: once more, without asking
+            else: bad=1
+            if bad: s.fail(f'The field "{name}" no longer holds "{v}".')
+        if s.fin and s.history and s.values and s.told_<2:          # finished, it says; the program knows which values are in no field
+            no=[k for k,ok in placed(s.values,[form(s.look()),*(p["form"] for p in s.trail)]," ".join(p["press"][1] for p in s.trail)).items() if not ok]
+            if no: s.told_+=1; s.fin=False; s.did=True; s.fail("Not finished: these values are in no field yet: "+", ".join(no)+". Enter them, or emit w if the task does not need them.")
+    def put(s,x,want,again=None,r=None,name=None):
+        """Make a field of a web page hold this value: clear it, type or choose, and look whether it does. Returns what went wrong, or None. r: a look made just now; name: for a control of an older list."""
+        d=s.d; r=r or s.look(); role,name=x["role"],name or called(x,r); v=None
         for n in range(2):
-            if n and again: x=again()
-            if not x: break
-            r=s.look(); x=next((y for y in r.get("items") or [] if y["role"]==role and called(y,r)==name and y.get("web")==x.get("web")),None); p=x and s.aim(x)
+            if n: r=s.look(); x=again() if again else x
+            if n and again: r=s.look()
+            x=x and next((y for y in r.get("items") or [] if y["role"]==role and called(y,r)==name and y.get("web")==x.get("web")),None); p=x and s.aim(x)
+            if not x and not again and n: break
             if not p: s.covered=name; return f'The field "{name}" is covered by something on the page.' if x else f'The field "{name}" is not on the screen.'
-            d.click(*p); time.sleep(.15)
-            if role=="combo box":
-                o=next((f[3] for f in s.look().get("form") or [] if (f[0],f[1])==(role,name) and len(f)>3),[]); hit=next((v for v in o if v.lower()==str(want).lower()),None)
+            now=lambda:s.reader.ask(f"now {x['k']}") or {}; all_=[w for w,_ in r.get("web") or []]; words_=lambda:[w for w,_ in s.look().get("web") or []]
+            o=next((f[3] for k,f in zip(named(r),r.get("form") or []) if k==(role,name) and len(f)>3),[]); was=[w for w,here in r.get("web") or [] if here]; there=s.where(want) if role=="combo box" and not o else []
+            d.click(*p); time.sleep(.1)
+            if role=="combo box" and not o:
+                bad=s.choose(name,want,was,there)
+                if bad: return bad
+                r=s.look(); x=next((y for y in r.get("items") or [] if y["role"]==role and called(y,r)==name),x)
+            elif role=="combo box":
+                hit=next((c for c in o if c.lower()==str(want).lower()),None)
                 if o and not hit: d.key("Escape"); return f'"{want}" is not one of the choices of "{name}": '+", ".join(o[:25])+"."
-                want=hit or want; d.type(str(want)); time.sleep(.15); d.key("Return")
+                want=hit or want; time.sleep(.05); d.type(str(want)); time.sleep(.15); d.key("Return")
             elif role in("entry","text","spin button","password text"):
-                for _ in range(6):
-                    z=s.look(); y=next((q for q in z.get("items") or [] if q.get("foc") and q["role"]==role and called(q,z)==name),None)
-                    if y: break
-                    time.sleep(.08)
+                for _ in range(8):
+                    if y:=now().get("foc"): break
+                    time.sleep(.06)
                 if not y: continue          # the keyboard is not in this field: type nothing
-                d.key("ctrl+a"); d.type(want) if want else d.key("Delete")
+                d.key("ctrl+a"); d.type(want) if want else d.key("Delete"); t=time.time()
+                if role=="entry" and x.get("web") and re.search(r"\d",want or "") and calendar(all_)<12:
+                    while time.time()-t<(1.2 if x.get("ro") else .1):
+                        time.sleep(.1)
+                        if calendar(words_())>calendar(all_)+15: d.key("Return"); time.sleep(.2); break          # a calendar opened: Return takes over what was typed and closes it. Never pressed otherwise, it could send the form
+                    r=s.look(); x=next((y for y in r.get("items") or [] if y["role"]==role and called(y,r)==name),x)
             for _ in range(10):
-                time.sleep(.06); r=s.look()
-                if now(r)==want or role=="password text" and len(now(r) or "")==len(want): return          # the page shows dots, so only the length can be checked
-        return f'The field "{name}" could not be set to "{want}"; it holds "{"dots" if role=="password text" else now(r)}".'
-    def rules(s): return super().rules().replace("t TEXT ","set idN VALUE   give a field, drop-down or checkbox of the list this value, e.g. set id7 Rome or set id9 yes. The harness opens it, clears it, enters the value and checks it; use this for every form instead of c and t\nt TEXT ",1)
+                time.sleep(.05); v=now().get("v")
+                if v==want or role=="password text" and len(v or "")==len(want): s.kept[role,name]=want; s.covered="" if s.covered==name else s.covered; return          # the page shows dots, so only the length can be checked
+        return f'The field "{name}" could not be set to "{want}"; it holds "{"dots" if role=="password text" else v}".'
+    def lost(s):
+        """Fields that were set and no longer hold it."""
+        f=form(s.look()); return [(k,v) for k,v in s.kept.items() if k in f and f[k]!=v and k[0]!="password text"]
+    def where(s,t): return (s.reader.ask("where "+json.dumps(t),4) or {}).get("at") or []
+    def choose(s,name,want,was,there):
+        """A list or a search window that the page draws itself has opened: find the value, click it, close the window. Returns what went wrong, or None."""
+        d=s.d; old=[b for b,_ in there]; typed=""; box=place=None; tries=0; t=time.time(); hits=[]; found=[]
+        while time.time()-t<4:
+            r=s.look(); box=next((i for i in r.get("items") or [] if i.get("pop") and i.get("web") and i["role"] in("entry","text") and not i.get("far")),None)
+            if not typed: found=[w for w in [w for w,here in r.get("web") or [] if here] if w not in was]
+            hits=[b for b,w in s.where(want) if w and b not in old]
+            if hits: break
+            if box and (typed!="window" or time.time()-t>1.5 and tries<2):
+                if box["box"]!=place: place=box["box"]; time.sleep(.12); continue          # the window is still growing or moving: a click would miss
+                tries+=1; d.click(*center(box["box"])); time.sleep(.1); d.key("ctrl+a"); d.type(want); typed="window"; t=time.time()
+            elif not box and not typed and found and time.time()-t>.5: d.type(want); typed="list"          # a long list shows only its first part
+            time.sleep(.12)
+        if len(hits)!=1:
+            d.key("Escape"); time.sleep(.2)
+            return f'"{want}" was found {len(hits)} times for "{name}"; it is not clear which one is meant.' if hits else f'"{want}" is not one of the choices of "{name}"'+(": "+", ".join(found[:25]) if found and not box else "")+"."
+        d.click(*center(hits[0])); time.sleep(.25); t=time.time()
+        while box and time.time()-t<3:          # a search window stays open until it is confirmed
+            r=s.look(); I=[i for i in r.get("items") or [] if i.get("pop") and i.get("web")]
+            if not I: break
+            ok=next((i for i in I if i["role"] in("push button","button") and plain(i["name"]).lower() in("确定","完成","选择","ok","done","select") and not i["off"]),None)
+            if ok: d.click(*center(ok["box"])); time.sleep(.3)
+            time.sleep(.1)
+    def rules(s): return super().rules().replace("t TEXT ","set idN VALUE   give a field, drop-down or checkbox of the list this value, e.g. set id7 Rome or set id9 yes. The harness scrolls to it, opens it, clears it, enters or picks the value (also dates and people) and checks it; use this for every form instead of c and t. Give all the set lines you can in one reply, also for fields further down. If a table of the form needs more rows, first press the button that adds one as often as needed; the new fields are on the next list\nt TEXT ",1)
     def more(s,l):
         m=re.fullmatch(r"set\s+#?(id\d+)\s*[:=]?\s+(.*)",l) or re.fullmatch(r"s\s+#?(id\d+)\s+(?!(?:id\d+|[A-Z]{1,3}\d+)$)(.+)",l)
-        if not m: return super().more(l)
+        if s.grown and l and l!="w" and l!=s.grown: s.fail("The page has other fields now; look at the new list first."); s.skipped=[l]; return True
+        held,s.held=s.held,None
+        if m_:=re.fullmatch(r"s\s+#?(id\d+)",l,re.I):          # select all in a field, then type: the same as set
+            h=s.ctl and s.ctl.at.get(m_[1].upper()); x=h and next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==h[2]),None)
+            if x and x.get("web") and x["role"] in TYPED+("combo box",): s.held=(x["role"],called(x,s.reader.now)); return True
+        if held and l in("k ctrl+a","w",""): s.held=held; return super().more(l)
+        if held and l.startswith("t "):
+            now=s.reader.now or {}; x=next((i for i in now.get("items") or [] if i.get("web") and (i["role"],called(i,now))==held),None); c,s.cal=s.cal,None
+            if x and c: s.d.key("Escape"); time.sleep(.2)          # the calendar that the click opened; it opens again when the field is set
+            if x: return s.give(x,l[2:].strip().strip('"'),l)
+        if not m:
+            c=re.fullmatch(r"c\s+#?(id\d+)",l,re.I); h=c and s.ctl and s.ctl.at.get(c[1].upper()); x=h and next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==h[2]),None)
+            if not x or not x.get("web") or x.get("pop") or x["role"]=="menu item" or not flat(x["name"]): return super().more(l)
+            same=lambda r:[i for i in r.get("items") or [] if i["role"]==x["role"] and i["name"]==x["name"] and i.get("web")]; n=[i["k"] for i in same(s.reader.now)].index(x["k"]); r=s.look(); y=same(r)          # it may have moved since the list was made
+            if len(y)<=n: s.fail(f"{h[1]} is no longer there."); return True
+            if x["role"]=="combo box" and not (r["form"][y[n]["f"]]+[[]])[3]: s.fail(f'Do not click {h[1]}. Reply "set {c[1]} VALUE" with the value it should have; the harness opens it and picks the value.'); return True
+            p=s.aim(y[n]) or next((center(b) for b,w in s.where(flat(x["name"])) if w),None) if x["role"]=="list item" else s.aim(y[n])          # a list drawn by the page has its items twice, once unseen
+            if not p: s.fail(f"The harness could not reach {h[1]}: something on the page covers it."); s.covered=flat(x["name"]); return True
+            n_=n; n=set(form(r)); kept=s.kept; s.act("c",(p[0]/s.d.W*1000,p[1]/s.d.H*1000),h[1])
+            if x["role"] in TYPED and s.halt is None and not (r["form"][y[n_]["f"]]+[""]*3)[2]: s.held=(x["role"],called(y[n_],r)); s.cal=calendar([w for w,_ in s.look().get("web") or []])>calendar([w for w,_ in r.get("web") or []])+15          # what is typed next is meant for it: the same as set
+            if x["role"] in("push button","button") and s.halt is None and set(form(s.look()))>n: s.grown=l; s.kept=kept
+            return True
         h=s.ctl and s.ctl.at.get(m[1].upper()); x=h and next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==h[2]),None); v=m[2].strip().strip('"')
         if not x or x["role"] not in FIELD: s.fail(f'"{l}" was not carried out: {m[1]} is not a field of the list.'); return True
+        return s.give(x,v,l)
+    def give(s,x,v,l):
+        """Carry out a set line for this item of the list."""
         want=yes(v) if x["role"] in("check box","switch","radio button") else v
         if want is None: s.fail(f'"{l}" was not carried out: say yes or no for a checkbox.'); return True
         s.acts+=1; s.chain=False; s.before=s.d.grab().tobytes(); r=s.look(); role,name=x["role"],called(x,s.reader.now); v="(hidden)" if role=="password text" else v
         if form(r).get((role,name))!=want:
-            bad=s.put(x,want)
-            if bad: s.fail(bad); return True
+            bad=s.put(x,want,r=r,name=name)
+            if bad: s.odd.add((role,name)); s.fail(bad); return True
+            if role in("combo box","check box","radio button","switch") and not r.get("cut") and not (r_:=s.look()).get("cut") and set(form(r_))!=set(form(r)): s.grown=l          # the choice brought other fields
         s.history.append(f'set "{name}" to {v!r}'); return True
     def did_mouse(s,f,what):
         if not what.startswith("scrolled"): s.hidden=True
         return super().did_mouse(f,what)
 def steps_of(seen,end,values):
-    """The way that was found, without detours and with names in place of the data: which fields must hold what, then what is pressed. Or why it cannot be kept."""
-    P=[*seen,{"press":None,"form":form(end),"page":page(end),"there":[]}]; out=[]; first=P[0]["form"] if P else {}
+    """The way that was found, without detours and with names in place of the data: which fields must hold what, then what is pressed. Or why it cannot be kept.
+    Rows of a table are kept as one row, "parts # name", with the button that adds one."""
+    P=[*seen,{"press":None,"form":form(end),"page":page(end),"there":[]}]; out=[]
     i=0
     while i+1<len(P):          # a link or tab pressed on the way to another that was there all along
         a,b=P[i],P[i+1]
         if a["press"] and b["press"] and a["press"][0] in("link","page tab") and b["press"] in a["there"] and all(slot(*k,v,values) is None for k,v in b["form"].items()): del P[i]
         elif a["press"]==b["press"] and a["press"] and set(a["form"])==set(b["form"]): del P[i]          # pressed again after a correction
         else: i+=1
-    used=set()
-    for p in P:
+    add={}
+    for a,b in zip(P,P[1:]):          # a button that only gave a table one more row
+        new={ROW.fullmatch(n)[1] for _,n in set(b["form"])-set(a["form"]) if row(n)}
+        if a["press"] and a["press"][0] in("push button","button","link") and len(new)==1 and set(a["form"])<=set(b["form"]) and all(row(n) for _,n in set(b["form"])-set(a["form"])): add[new.pop()]=a["press"]; a["press"]=None
+    H=[holders(p["form"],values) for p in P]; last={k:h for h in H for k,h in h.items()}; used=set()
+    for p,h in zip(P,H):
         S={}
-        for (role,name),v in p["form"].items():
-            k=slot(role,name,v,values)
-            if k=="?": return None,f'it is not clear which value the field "{name}" holds'
-            if k: S[f"{role}|{name}"]="{"+k+"}"; used.add(k)
-        if S and not any(x.get("set")==S for x in out[-2:]): out.append({"set":dict(sorted(S.items()))})
+        for (role,name),k in h.items():
+            k=last[role,name] if k=="?" and flat(p["form"][role,name])==flat(values.get(last[role,name],"")) else k
+            if k=="?":
+                if p["press"] is None and p is not P[-1]: continue          # it will be clearer with the next row
+                return None,f'it is not clear which value the field "{name}" holds'
+            used.add(k); both=row(name) and row(k); S[f"{role}|{every(name) if both else name}"]="{"+(every(k) if both else k)+"}"
+        if S and not any(x.get("set")==S for x in out[-2:]):
+            if out and "set" in out[-1] and all(out[-1]["set"].get(k,v)==v for k,v in S.items()): out[-1]["set"]=dict(sorted({**out[-1]["set"],**S}.items()))
+            else: out.append({"set":dict(sorted(S.items()))})
         if p["press"]:
             n=template(p["press"][1],values); used|=set(re.findall(r"\{(\w[\w ]*)\}",n)); out.append({"press":[p["press"][0],n]})
-    miss=[k for k in values if k not in used]
+    miss=[k for k in values if k not in used and (flat(values[k]) or yes(values[k]) is not None)]
     if miss: return None,"not seen in any field: "+", ".join(miss)
+    for x in out:
+        if a:={c:b for c,b in add.items() if any(f.split("|",1)[1].startswith(c+" # ") for f in x.get("set") or {})}: x["add"]=a
     return (out,None) if out else (None,"nothing was pressed or entered")
+def placed(V,forms,names):
+    """Which values are in a field, row 2 of a table in row 2, or in the name of something that was pressed."""
+    same=lambda k,n:row(k)==row(n) or not (row(k) and row(n)); return {k:any(slot(r,n,v,{k:V[k]})==k and same(k,n) for f in forms for (r,n),v in f.items()) or yes(V[k]) is None and flat(V[k]) in names for k in V}
 STEADY="""
 import ctypes as C,os,platform,struct,sys
 # Chrome drops every open request when any network interface of the machine changes, e.g. each time a container starts. It learns of that through a netlink socket; without one it takes the network as steady.
@@ -213,15 +347,15 @@ class Hand:
     hold=None
     def __init__(s,start,book=None,w=1280,h=720,files=(),hold=False):
         """hold: the browser may only read; nothing is sent, saved or changed on the server (see hold.py). It begins open, so that the user can sign in; no job is done before shut()."""
-        s.web=isinstance(start,str); cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection"]+["about:blank" if hold else start] if s.web else start
-        s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start
+        s.web=isinstance(start,str); cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection,Translate"]+["about:blank" if hold else start] if s.web else start
+        s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"search":{"suggest_enabled":False},"translate":{"enabled":False},"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start
         try:
             if hold: s.hold=Hold(s.d.tmp); s.d.spawn([c.replace("~",s.d.tmp) for c in s.hold.command(cmd)]); s.hold.begin(s.d.ps[-1])
             s.d.settle(quiet=.8,limit=20); s.loop("").rest(); hold and s.go(start)
         except BaseException: s.close(); raise
     def loop(s,task):
         from controls import Controls
-        old=s.L; L=s.L=Loop(s.d,"autocheck4",task); L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; L.trail=[]; L.PACE=.5; L.web=s.web; L.NONCE=random.randrange(256); L.reader=old.reader if old else Controls(s.d); R=L.reader; R.NEW=R.MOUSE=R.HAND=True; R.first=R.last=None; R.pages=R.cells=R.grid=None; R.was={}; R.seen=None; return L
+        old=s.L; L=s.L=Loop(s.d,"autocheck4",task); L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; L.trail=[]; L.kept={}; L.again=set(); L.odd=set(); L.PACE=.5; L.web=s.web; L.NONCE=random.randrange(256); L.reader=old.reader if old else Controls(s.d); R=L.reader; R.NEW=R.MOUSE=R.HAND=True; R.first=R.last=None; R.pages=R.cells=R.grid=None; R.was={}; R.seen=None; R.WEB=(lambda x:x.get("web") or x.get("pop") or x["role"] in("push button","page tab") and x["name"] in("Back","Reload") or x["role"]=="page tab" and not x["sel"]) if s.web else None; return L
     waiting=None
     def go(s,url):
         """Another page in the same window, or the same one afresh."""
@@ -234,23 +368,26 @@ class Hand:
         if s.hold: job={**job,"allow":[]}; s.hold.held=[]
         with s.busy: return s.work(job,limit,calls)
     def work(s,job,limit,calls):
-        t=time.time(); V={k:v if isinstance(v,bool) else flat(v) for k,v in (job.get("values") or {}).items()}; key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={flat(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False
+        t=time.time(); V=spread(job.get("values") or {}); key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={plain(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False
         why=None; dead=False; i=0; me=[job["goal"],key,V]; p=s.waiting; s.waiting=None; s.told=[]
         if p and p["job"]==me: L.trail,L.history,L.hidden,i=p["trail"],p["history"],p["hidden"],p["at"]; s.told=[*L.history]; way=way if p["how"]=="program" else None; how=p["how"]          # the same job goes on after the OK
         if way:
-            i,why=s.play(way["steps"],V,L,i); how="program"; L.history=[*s.told]; done=why is None; dead=i==-1
+            i,why=s.play(way["steps"],V,L,i); how="program"; L.history=[*s.told]; new=[k for k in V if every(k) not in way["values"] and (flat(V[k]) or yes(V[k]) is not None)]
+            if why is None and new: L.more_=True; why="It is not known yet where these values go: "+", ".join(new)+"."
+            done=why is None; dead=i==-1
             if not done and not L.halt and not dead: how="program, then model"; L.extra=f"\n\nThe program has already carried out the first steps from memory and then stopped: {why} Look at the screen and finish the task from here."
         if not done and not L.halt and not dead: done=s.think(L,calls)
         end=L.rest(); W=page(end); on=[w for w,here in end.get("web") or [] if here]; all_=flat(" ".join(W)); last=next((p["form"] for p in reversed(L.trail) if any(slot(*k,v,V) for k,v in p["form"].items())),form(end)); names=" ".join(p["press"][1] for p in L.trail)
-        entered={k:any(slot(r,n,v,{k:V[k]})==k for f in [last,form(end)] for (r,n),v in f.items()) or yes(V[k]) is None and flat(V[k]) in names for k in V}
+        entered=placed(V,[last,form(end)],names)
         p=L.trail[-1] if L.trail else None; dead=dead or bool(s.web and p and p["web"] and p["press"][0] in("push button","button") and p["page"]==W and p["form"]==form(end))
         state="needs your OK" if L.halt else "stuck" if L.covered and not (L.trail and done and p["page"]!=W) else "no reaction" if dead else "stopped" if L.stop else "done" if done else "stuck"; learned=None
         if key and state=="done" and all(entered.values()):
-            if way and how!="program": s.book.failed(way)          # the old way no longer leads there, the model found one
-            if how=="program": way["bad"]=0; way["last"]=time.time(); s.book.save(); learned="ready"
+            if way and how!="program" and not L.more_: s.book.failed(way)          # the old way no longer leads there, the model found one
+            if how=="program": w=way.get("of",way); w["bad"]=0; w["last"]=time.time(); s.book.save(); learned="ready"
             elif L.hidden: learned="not kept: a place without a name was clicked"
-            else: st,no=steps_of(L.trail,end,V); learned=s.book.learn(key,st,V) if st else "not kept: "+no
-        r={"state":state,"by":how,"entered":entered,"steps":[veil(x,V) for x in L.history[-30:]],"title":(end.get("more") or {}).get("title",""),"screen":veil(short(" / ".join(on),1500),V),"expect":{x:bare(x) in bare(all_) for x in job.get("expect") or []},"learned":learned,"calls":len(L.log),"tokens":sum((c["tokens"] or 0)+(c["out"] or 0) for c in L.log),"secs":round(time.time()-t,1)}
+            else: st,no=steps_of([p for p in L.trail if not s.web or p.get("web") or p["press"][0] not in("push button","button")],end,V); learned=s.book.learn(key,st,V) if st else "not kept: "+no
+        where={k:n for f in [last,form(end)] for (_,n),k in holders(f,V).items() if k!="?"}
+        r={"state":state,"by":how,"entered":entered,**({"fields":where} if where else {}),"steps":[veil(x,V) for x in L.history[-30:]],"title":(end.get("more") or {}).get("title",""),"screen":veil(short(" / ".join(on),1500),V),"expect":{x:bare(x) in bare(all_) for x in job.get("expect") or []},"learned":learned,"calls":len(L.log),"tokens":sum((c["tokens"] or 0)+(c["out"] or 0) for c in L.log),"secs":round(time.time()-t,1)}
         if L.halt: s.waiting={"job":me,"trail":L.trail,"history":L.history,"hidden":L.hidden,"at":i,"how":how}
         if L.halt: r["ask"]=f'The next step is "{L.halt}", which may not be undone. Everything before it is filled in and still open. Ask the user; if they agree, give the same job again with allow=["{L.halt}"].'
         if why and not L.halt: r["program stopped"]=why
@@ -286,21 +423,43 @@ class Hand:
         d=s.d
         for i,st in list(enumerate(steps))[start:]:
             if time.time()>L.until: return i,"The time is up."
-            for f,v in (st.get("set") or {}).items():
-                role,name=f.split("|",1); k=v[1:-1]; hide=role=="password text"; want=yes(V[k]) if role in("check box","switch") else flat(V[k]); x,r=s.find(role,name,L)
-                if not x: return i,f'There is no single field "{name}" on this page.'
+            Q=[]
+            for f,v in (st.get("set") or {}).items():          # one row in memory stands for all rows
+                k=v[1:-1]; N=sorted({row(x) for x in V if row(x) and every(x)==k}) if "#" in k else [None]; Q+=[(n or 0,f.replace(" # ",f" {n} ",1) if n else f,k.replace(" # ",f" {n} ",1) if n else k) for n in N]
+            left={}; only=not any("press" in x for x in steps)          # only filling in: what does not work is tried once more at the end, the rest goes on
+            Q=[q for q in sorted(Q,key=lambda q:q[0]) if q[2] in V and (flat(V[q[2]]) or yes(V[q[2]]) is not None)]; late=0
+            while Q:
+                n,f,k=Q.pop(0); role,name=f.split("|",1); b=n and (st.get("add") or {}).get(ROW.fullmatch(name)[1])
+                if (role,name) not in (g:=form(L.look())) and b:
+                    y,r=s.find(*b,L); p=y and L.aim(y)
+                    if not p: return i,f'"{b[1]}", which adds a row, could not be reached.'
+                    d.click(*p); s.told.append(f'pressed {b[0]} "{b[1]}"'); L.rest((page(r),form(r)),3); late=0; g=form(L.look())
+                if (role,name) not in g and late<=len(Q) and Q: Q.append((n,f,k)); late+=1; continue          # some fields only appear once another is filled in
+                late=0; hide=role=="password text"; want=yes(V[k]) if role in("check box","switch") else flat(V[k]); x,r=s.find(role,name,L)
+                if not x:
+                    bad=f'There is no single field "{name}" on this page.'
+                    if not only: return i,bad
+                    left[role,name]=bad; continue
                 if form(r).get((role,name))==want: continue
-                bad=L.put(x,want,lambda:s.find(role,name,L)[0])
+                bad=L.put(x,want,lambda:s.find(role,name,L)[0],r)
+                if bad and only and time.time()<L.until-20:
+                    if (role,name) not in left: Q.append((n,f,k))
+                    left[role,name]=bad; time.sleep(.3); continue
                 if bad: return i,bad
+                left.pop((role,name),0)
                 s.told.append(f'set "{name}" to {"(hidden)" if hide else repr(want)}')
+            for (role,name),v in L.lost():          # a page may empty a field again, e.g. when another one is changed
+                x,r=s.find(role,name,L); bad=L.put(x,v,None,r) if x else f'"{name}" no longer holds "{v}".'
+                if bad: return i,bad
+            if left: return i," ".join(left.values())
             if st.get("press"):
                 role,name=st["press"][0],fill(st["press"][1],V)
                 if role=="key": x=None; r=L.look()
                 else:
                     x,r=s.find(role,name,L)
                     if not x: return i,f'There is no single {role} "{name}" on this page.'
-                if RISK.search(name) and flat(name).lower() not in L.allow: L.halt=name; return i,"needs an OK"
-                L.trail=[*L.trail,{"press":[role,name],"web":s.web,"form":form(r),"page":page(r),"there":[]}]; b=d.grab().tobytes(); w=page(r); p=x and L.aim(x)
+                if risky(name) and plain(name).lower() not in L.allow: L.halt=name; return i,"needs an OK"
+                L.kept={}; L.trail=[*L.trail,{"press":[role,name],"web":s.web,"form":form(r),"page":page(r),"there":[]}]; b=d.grab().tobytes(); w=page(r); p=x and L.aim(x)
                 if x and not p: L.trail=L.trail[:-1]; L.covered=name; return i,f'"{name}" is covered by something on the page.'
                 d.click(*p) if x else d.key("Return"); s.told.append(f'pressed {role} "{name}"')
                 r=L.rest((w,form(r)),4) if s.web else s.d.answers(b,2.5) and L.look()
