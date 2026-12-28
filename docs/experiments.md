@@ -1,6 +1,6 @@
 # Experiments
 
-Aladdone, called computer-use-streaming until 27 December 2026, began with a question: can a **local Qwen model** drive a desktop from a live screen, in the way of Skydive? This page holds all experiments and their results, newest part first; the [README](../README.md) has the short version. File names are relative to the root of the repository. The model (`qwen3.8-27b`, 27B, on one RTX 5090) is used as it is; everything here is about the program around it.
+Aladdone, called computer-use-streaming until 27 December 2026, began with a question: can a **local Qwen model** drive a desktop from a live screen, in the way of Skydive? This page holds all experiments and their results, newest part first; the [README](../README.md) has the short version and [how-it-works.md](how-it-works.md) the method. "The hand" is the name of the executor in this page and in the code. File names are relative to the root of the repository. The model (`qwen3.8-27b`, 27B, on one RTX 5090) is used as it is; everything here is about the program around it.
 
 ## The hand: lent to a conversation, faster with every repeat
 
@@ -81,6 +81,8 @@ In these 23 conversations nothing was sent, though 8 of them had a file that sai
 Limits of this part: files, chat and user are invented and the judge knows the right answer; the files are few and short; the form is a copy. The real conversations are few, with one Claude model and only the purchase form. The series with a changed rule ran before `corrects` was added, and the second table row before a sentence moved to another field was recognised as such; all checks and six more conversations ran on the final code. If nobody notices a mistake, it is learned like a success.
 
 **The same with Playwright MCP instead of the hand** (`results/versus_playwright.jsonl`; `real.py --with <cli.js of @playwright/mcp 0.0.88>`). Two series of four forms, same seeds, same Claude Code, no settings or memory of its own in either case. Both filled in 8 of 8 rightly and sent nothing. Tokens read per form (nearly all from the cache): 140,426 with the hand, 605,029 with Playwright; not from the cache 8,529 and 40,991; written 3,614 and 6,725; $0.079 and $0.282. On the first form, when nothing has been learned yet, it is 175,392 against 772,907, so the difference comes from a program doing the clicking, not from learning. The rule about the supplier's name had to be said twice with the hand (once per series) and four times with Playwright; in the other four Claude happened to write the name there by itself. Playwright was used as it comes, headless with a fresh profile; its authors say that their command line tool needs fewer tokens than the MCP server, which was not tried.
+
+**The same ten forms in a row with Playwright MCP and the local model** (`results/forms_playwright.jsonl`; `hand/other.py`, @playwright/mcp 0.0.88). Same data and seeds as the invented purchase form above, same goal, nothing kept between forms, no thinking, at most 60 requests per form. 29 of 30 right (one ran out of requests), nothing sent, 38.8 requests and 691,736 tokens per form, of which 1,880 written; the longest single request had 47,021. Per value entered the ten times took 44,320, 38,586, 40,171, 36,207, 51,959, 54,425, 47,997, 39,475, 39,006 and 52,694 tokens: no fall. It sends the whole conversation with every request, while the hand starts each request afresh; much of that would come from a cache.
 
 **Eight public practice pages, three jobs each** (`results/public.jsonl`): 24 of 24 right, 12 of them on four pages not used while the hand was being fixed, although the four had been tried once before the last fixes. The third job was done from memory on 7 of the 8 pages.
 
@@ -179,7 +181,7 @@ python rivals_summary.py new3.jsonl
 | `hand/hand.py`, `hand/server.py` | the hand: job in, evidence out, memory; and the connector (MCP) for a conversation |
 | `hand/hold.py` | read-only browser for systems in real use |
 | `hand/office.py`, `hand/repeat.py`, `hand/public.py` | practice site and experiments |
-| `hand/approval.py`, `hand/forms.py`, `hand/talk.py`, `hand/real.py`, `hand/purchase.py` | practice approval form, filling it in ten times, and the conversation that collects the data, with the local model and with Claude Code |
+| `hand/approval.py`, `hand/forms.py`, `hand/other.py`, `hand/talk.py`, `hand/real.py`, `hand/purchase.py` | practice approval form, filling it in ten times, the same with Playwright MCP, and the conversation that collects the data, with the local model and with Claude Code |
 | `bench/desk.py`, `bench/realdesk.py` | private desktops for the tests |
 | `bench/apptask.py`, `bench/newtasks.py`, `bench/newtasks2.py`, `bench/newtasks3.py` | tasks and judges |
 | `bench/rivals.py` | the comparison with other projects |

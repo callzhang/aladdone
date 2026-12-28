@@ -23,7 +23,7 @@ Read on 27 December 2026. These projects change every day; if something is wrong
 
 ## What was measured, and what was not
 
-- **Playwright MCP**: the same purchase forms with the same Claude Code, see the README and `results/versus_playwright.jsonl`.
+- **Playwright MCP**: the same purchase forms with the same Claude Code (`results/versus_playwright.jsonl`), and ten in a row with the same local model (`results/forms_playwright.jsonl`), see the README and [how-it-works.md](how-it-works.md).
 - **Opensky, DeskDive, OSWorld's Qwen agent**: 219 desktop tasks with the same local model, see [experiments.md](experiments.md). The versions were those of 26 December 2026.
 - **Skydive**: never run by us. It needs macOS or Windows and a paid plan. The only common ground are three games of [Skydive-Arena](https://github.com/MiG-NJU/MiniSkydive/tree/main/skydive-arena), where the authors of MiniSkydive publish its scores. Our live loop with the local model is far behind:
 

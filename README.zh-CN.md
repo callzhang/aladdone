@@ -1,35 +1,43 @@
-<p align="center"><img src="docs/logo.svg" width="180" alt="Aladdone 标志：神灯冒出的烟变成一个对勾"></p>
+<div align="center">
 
 # Aladdone
 
-*Aladdin（阿拉丁）+ done（办好了）：你开口，它办好。*
+**让 AI 助手替你填表，同一种表填得越多越省。**
 
-**给你正在用的 AI 对话，配一只会填网页的“手”。** Aladdone 替 Claude Code（或其他支持 MCP 的程序）填网页表单，填完把页面上真实的内容读回来，绝不自己点“提交”；同一种表单填得越多，花的 token 越少。
+[![许可证](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
+[![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
+[![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
+![平台](https://img.shields.io/badge/platform-Linux-lightgrey)
 
-[English](README.md) · [和 Skydive 等项目对比](#对比) · [全部实验（英文）](docs/experiments.md)
+[快速开始](#快速开始) · [工作原理](docs/how-it-works.zh-CN.md) · [实测](#实测) · [对比](#对比) · [English](README.md)
 
-![“手”在不调用模型的情况下填完练习订单](docs/demo.gif)
+</div>
 
-<sub>练习用的订单，按栏名填写：4 秒，没有调用模型，停在“Create order”之前。</sub>
+Aladdone 是一个 MCP 服务，替你正在用的 AI 助手（例如 Claude Code）填写网页表单。它记得哪个值该填哪一栏，会从你的纠正中学习，并在“提交”之前停下。
 
-## 它做什么
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/curve-zh-dark.svg"><img alt="连填十次，每张表用的 token：Aladdone 降到零，Playwright MCP 没有下降" src="docs/img/curve-zh-light.svg"></picture>
 
-你照常和助手说话：“帮我把新团队的采购申请填一下，先别提交。”助手知道背景，自己去资料里找数据；点击和输入交给“手”。
+<sub>每张表有 9 到 22 个值，所以按值的个数平均。十张平均下来，Aladdone 每张 4,529 token，Playwright MCP 每张 691,736；两边用同一个模型、同样的数据，分别填对 30/30 和 29/30。后一个数字包含重复读入的上下文，服务器可以缓存。调用 Aladdone 的助手自己用的 token 不在这张图里，见[实测](#实测)。</sub>
 
-- **借用现有对话，不另起一个，对话用什么模型都行。** 上下文、资料和判断都留在原来的对话里，“手”只接一件活，做完交回证据。
-- **越用越熟，也越省。** 哪个值填哪一栏、表单有什么脾气、你说过什么要求，都记在三个小文本文件里。一栏做对两次，以后就由程序直接填，不再用模型。
-- **从你随口的纠正里学。** 说一句“送货要求填错栏了”就够了。它对比改之前和改之后的表单，记下差别，不会每一步都来问你。
-- **只报告做了什么，不报告它以为做了什么。** 每个值都从页面上读回来核对。提交、发送、付款、删除这类按钮，任务里没有点名允许就不按。
+## 特点
 
-它**不是**更强的通用电脑操控。没见过的桌面任务，它做得不如别人（[数字](#实测)）。
+- **边用边学。** 一栏填对两次，以后就由程序直接填，不调用模型，不花 token。
+- **从纠正中学。** 说一句“送货要求填错栏了”，它就记住了。不用逐步审批，也不用先录制。
+- **就在你现有的对话里用。** 助手掌握背景、查找数据，Aladdone 负责输入和点击。只要客户端支持 MCP，用什么模型都行。
+- **逐栏核对。** 每一栏填完都从页面上读回来检查。
+- **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。
+- **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称，不存表单数据。
 
-## 安装
+![填写练习订单](docs/demo.gif)
 
-在 Ubuntu 24.04、Python 3.13 上开发；下面的步骤用系统自带的 Python 3.12 从全新克隆走过一遍，检查全部通过。“手”自带一个看不见的屏幕，机器上不需要桌面。
+<sub>4 秒填完一张练习表单，没有调用模型，停在“Create order”之前。</sub>
+
+## 快速开始
+
+需要 Linux、Python 3.12 或更新版本，以及 [Google Chrome](https://www.google.com/chrome)。机器上不需要桌面。
 
 ```bash
 sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
-# 另外需要 Google Chrome：https://www.google.com/chrome
 git clone https://github.com/callzhang/aladdone.git
 cd aladdone
 python3 -m venv .venv
@@ -39,122 +47,145 @@ python3 -m venv .venv
 加进 Claude Code：
 
 ```bash
-claude mcp add --scope user hand -e LLM_API_KEY=none -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
+claude mcp add --scope user aladdone -e LLM_API_KEY=none -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
 ```
 
-先在练习网站上试，内容全是虚构的：
+<details>
+<summary>其他 MCP 客户端</summary>
+
+```json
+{
+  "mcpServers": {
+    "aladdone": {
+      "command": "/path/to/aladdone/.venv/bin/python",
+      "args": ["/path/to/aladdone/hand/server.py"],
+      "env": { "LLM_API_KEY": "none" }
+    }
+  }
+}
+```
+
+</details>
+
+启动练习网站：
 
 ```bash
 python3 hand/office.py --port 8123
 ```
 
-然后新开一个 Claude Code 对话，说：
+然后新开一个对话，说：
 
-> 用 hand 在 http://127.0.0.1:8123/#new 填一张新订单：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
+> 用 aladdone 在 http://127.0.0.1:8123/#new 填一张新订单：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 
-**要不要自己的模型：** 按栏名填表不需要模型，上面几行就够了。其他操作（一步步点页面、栏位没有名字的表单）需要一个看得懂图的模型，走 OpenAI 格式的接口。我们用 vLLM 上的 Qwen3.8-27B 开发和测试，没试过别的模型。用 `LLM_URL`、`LLM_MODEL`、`LLM_API_KEY` 三个环境变量指定。
+## 使用
 
-## 它怎么学
+### 工具
 
-模型本身不变，变的只有 `~/.local/share/computer-use-hand/` 里的三个文件，可以打开看、改、删。
+| 工具 | 用途 |
+|---|---|
+| `hand_look` | 打开表单，列出栏位、选项、当前内容，以及以前记下的事 |
+| `hand_do` | 填表，或在页面上完成其他操作；`corrects` 表示这次是用户在纠正 |
+| `hand_note` | 记下、替换或忘掉用户说的规则 |
+| `hand_skills`、`hand_confirm` | 列出学会的内容；确认或删除 |
+| `hand_stop`、`hand_close` | 停止任务；关闭浏览器 |
 
-| 文件 | 例子 | 什么时候算数 |
+### 配置
+
+认得出名字的栏位不需要模型。其他操作要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。
+
+| 变量 | 含义 | 默认值 |
 |---|---|---|
-| `skills.json` | “买什么”这个值填进“采购名称” | 做对两次，或你纠正过一次 |
-| `forms.json` | 下拉框有哪些选项；送货要求该填“采购理由”，不是“备注” | 在页面上看到过 |
-| `notes.json` | “备注里写供应商名字，财务对账要用” | 你说过；新规则会替换旧规则 |
+| `LLM_URL` | 接口地址 | `http://127.0.0.1:8900/v1` |
+| `LLM_MODEL` | 模型名 | `qwen3.8-27b` |
+| `LLM_API_KEY` | 密钥，不会写到磁盘 | |
+| `HAND_BOOK` | 记忆存放位置 | `~/.local/share/computer-use-hand/skills.json` |
 
-程序能确认值进了哪一栏，不能确认值本身对不对。**没人发现的错误，会被当成做对了记下来，所以提交前请看一眼。**
+## 工作原理
 
-## 对比
+```mermaid
+flowchart LR
+  A["你的助手"] -- "按名称给出数据" --> E{"这一栏<br/>学会了吗？"}
+  E -- 会 --> P["程序直接填<br/>0 token"]
+  E -- 不会 --> M["视觉模型"]
+  P --> V["读回核对"]
+  M --> V
+  V -- "结果和证据" --> A
+  V -- "填对两次" --> K[("记忆")]
+  A -- "用户的纠正" --> K
+  K --> E
+```
 
-只和能替换它的工具比，也就是对话能直接调用、用来操作网页或电脑的工具。Skydive 不能这样调用，因为项目由它而起，所以也列上。内容来自各项目自己的文档，查阅日期 2026 年 12 月 27 日，出处和更多项目见 [docs/comparison.md](docs/comparison.md)。“–”表示我们没在文档里找到，不等于做不到。
-
-**长处**
-
-| | 接在现有对话里，模型随你选 | 边用边学，按栏记 | 从对话里的纠正学 | 重复时不用模型 | 重复时的 token | 逐栏读回核对 | 提交前停下 |
-|---|---|---|---|---|---|---|---|
-| **Aladdone** | **能**（MCP） | **能** | **能** | **能**，限学会的栏位 | **自己往下降**，[有实测](#实测) | 能 | 能，除非任务点名允许 |
-| Playwright MCP | 能（MCP） | 不能 | 不能 | 不能 | 两次任务之间什么都不留 | 要模型自己看 | 不能 |
-| Munim | 能（MCP） | – | – | 要先录制 | – | 能 | 可按网站设成先问 |
-| Cua Driver | 能（MCP） | – | – | – ¹ | – | 会报告操作是否生效 | – |
-| OpenSkydive（Mars） | 能（MCP） | – | – | – | – | – | 任务接口会问 |
-| Shulu | 能（MCP） | 不能，要先存成流程 | – | 能，重放存好的流程 | – | 核对最终结果 | 能，流程要先标记会改数据 |
-| Cohand | 能（命令行） | – | – | – | – | – | 默认关，可打开 |
-| OpenAI Skydive | **不能**，独立会话、自带模型 | – | 有记忆，没说明怎么学 | – | 按时间收费，不按 token | – | 能 |
-
-**短处**
-
-| | 系统 | 桌面程序 | 用你自己的登录 |
-|---|---|---|---|
-| **Aladdone** | **只有 Linux** | **不能** | **还不能** |
-| Playwright MCP | 全部 | 不能 | 能 |
-| Munim、Cua Driver | 全部 | 能 | 能 |
-| OpenSkydive（Mars） | macOS、Windows | 能 | 未核实 |
-| Shulu | macOS、Linux | 不能 | 能，要先登录一次 |
-| Cohand | macOS、Linux | 不能 | 能 |
-| OpenAI Skydive | macOS、Windows | 能 | 未核实 |
-
-<sub>¹ 它能录下做过的操作，但文档要求重复前重新读窗口、重新选目标。</sub>
-
-接在现有对话里、模型随你选，是相对 Skydive 的优势，其他工具大多也能。**自己学、按栏记、从你说的话里学**，是我们在这些工具的文档里没找到的。名单之外，有商业助手宣传自己会从纠正中学习。
-
-**“模型随你选”的准确意思：** 对话可以用任何模型，只要所在的程序支持 MCP；我们试过 Claude（在 Claude Code 里）和 Qwen3.8-27B。“手”自己填认得出名字的栏位时不用模型；其他操作要一个走 OpenAI 格式接口、看得懂图的模型，目前只试过 Qwen3.8-27B。
+记忆按栏位存，不是整段录制，所以多几行、少几个值、栏位换了顺序都不受影响。页面改版时由模型接手，再学会新的填法。方法、实验和相关研究见 **[工作原理](docs/how-it-works.zh-CN.md)**。
 
 ## 实测
 
-**真实对话，和 Playwright MCP 同题比较。** 同样的 Claude Code，同一张虚构采购表（有下拉框、日历、选人窗口和表格），同样的数据。各填 8 张，每张都是新对话，数据要自己从文件里找。
+### 第一次和熟练以后
 
-| | 用这只“手” | 用 Playwright MCP |
-|---|---|---|
-| 最后填对 | 8/8 | 8/8 |
-| 擅自提交 | 0 | 0 |
-| 每张读入的 token | **140,426** | 605,029 |
-| 每张费用（按标价） | **0.08 美元** | 0.28 美元 |
-| 每张请求 Claude 的次数 | **12** | 22 |
-| 中位耗时 | 64 秒 | 88 秒 |
-| 用户要重复说同一条规则 | 2 次，每组一次 | 4 次 |
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/firsttry-zh-dark.svg"><img alt="一次填对：第 1 张 0/3，之后 27/27" src="docs/img/firsttry-zh-light.svg"></picture>
 
-这里省下的大部分从第一张就有，因为点击由程序完成，**不是学习带来的**。只测了一张表、一种 Claude 模型，次数不多；当时机器还在跑别的任务，耗时只能粗看。Playwright MCP 能做的事也远不止填表。
+同一种表单，每次数据都不同，三组平均：
 
-**越重复，token 越少。** 同一种表单连做十次，数据已给好，三组平均（`results/forms.jsonl`）：
-
-| “手”用的 token | 第 1 次 | 第 2 次 | 第 3 到 8 次 | 第 9、10 次 |
-|---|---|---|---|---|
-| 有记忆 | 15,529 | 14,568 | 2,189 到 2,869 | **0** |
-| 无记忆 | 14,143 | 17,537 | 8,893 到 33,563 | 16,373 和 15,280 |
-
-它是一级一级往下降的，因为一栏做对两次才算学会。这只是“手”自己的用量。如果对话还要去文件里找数据，读文件的开销省不掉：第 1 张 36,543，第 2 到 10 张平均 22,762，之后不再下降（无记忆时是 31,160 和 37,922）。
-
-**十张合起来看：**
-
-| 每张 token | 无记忆 | 有记忆 | 第 10 次 |
+| | 第 1 张 | 第 4 到 10 张 | 同样是第 4 到 10 张，关掉记忆 |
 |---|---|---|---|
-| 虚构采购表，9 到 22 个值 | 17,325 | **4,529** | **0** |
-| 真实表单的副本，27 栏 | 45,061 | **13,010** | **0** |
+| 填表用的 token | 15,529 | **1,858**，第 10 张为 0 | 18,374 |
+| 一次填对，不用纠正 ¹ | 0 / 3 | **21 / 21** | 2 / 21 |
+| 整段对话的 token ¹ | 36,543 | **24,179** | 38,281 |
+| 整段对话的中位耗时 ¹ | 57 秒 | **43 秒** | 56 秒 |
 
-填对的张数：无记忆 29/30 和 26/30，有记忆都是 30/30。如果数据要对话自己去找，读文件的开销省不掉，差距会变小：37,246 对 24,140。
+<sub>¹ 数据要助手自己从文件里找，还有一条公司规矩只有用户知道，用户只说一次。</sub>
 
-**它不擅长的。** 60 个没见过的桌面任务（LibreOffice、文件管理、浏览器设置），都用同一个本地模型：
+### 在 Claude Code 里和 Playwright MCP 同题比较
 
-| | 做对 | 每个任务的 token |
+同一张采购表、同样的数据，各填 8 张，每张都是新对话：
+
+| | Aladdone | Playwright MCP |
 |---|---|---|
-| OSWorld 的 Qwen 程序 | **72%** | 75,318 |
-| Opensky | 53% | **27,443** |
-| 本项目的实时操控程序 | 48% | 32,402 |
+| 最后填对 | 8 / 8 | 8 / 8 |
+| 一次填对，不用纠正 | **6 / 8** | 4 / 8 |
+| 每张读入的 token | **140,426** | 605,029 |
+| 每张费用 | **0.08 美元** | 0.28 美元 |
+| 中位耗时 | **64 秒** | 88 秒 |
 
-其他结果，包括做得不好的几轮，都在 [docs/experiments.md](docs/experiments.md)。
+样本不多，表单是虚构的，测试时机器也很忙。Playwright MCP 是通用浏览器工具，能做的远不止填表。测试方法、原始记录和不利的结果见[工作原理](docs/how-it-works.zh-CN.md#4-实验)和[全部实验（英文）](docs/experiments.md)。
+
+## 对比
+
+| | 在现有对话里用 | 边用边学 | 从纠正中学 | 重复时不用模型 | 提交前停下 | 桌面程序 | 系统 |
+|---|---|---|---|---|---|---|---|
+| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | ❌ | Linux |
+| Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | 全部 |
+| Munim | ✅ | – | – | ✅ 要先录制 | 按网站设置 | ✅ | 全部 |
+| Cua Driver | ✅ | – | – | – | – | ✅ | 全部 |
+| OpenSkydive（Mars） | ✅ | – | – | – | ✅ 任务接口 | ✅ | macOS、Windows |
+| Shulu | ✅ | ❌ | – | ✅ 存好的流程 | 标记过的流程 | ❌ | macOS、Linux |
+| Cohand | ✅ | – | – | – | 可打开 | ❌ | macOS、Linux |
+| OpenAI Skydive | ❌ 独立会话 | – | – | – | ✅ | ✅ | macOS、Windows |
+
+<sub>内容来自各项目自己的文档，查阅日期 2026 年 12 月 27 日。“–”表示文档里没找到。出处和更多项目见 [docs/comparison.md](docs/comparison.md)。</sub>
 
 ## 限制
 
-- 只支持 Linux 上的网页，而且栏位和按钮要能被浏览器的无障碍接口读到。
-- 用的是独立浏览器，没有你的登录。“你登录后页面只读”的模式已经写好（`hand/hold.py`），但还没接进连接器。
-- “不提交”靠按钮上的中英文字判断，只有图标的按钮认不出来。
-- 机器非常忙时，浏览器可能来不及应答，“手”会报告卡住，有时给出“没有这个链接”这种误导人的原因。32 核机器负载约 60 时，13 项检查里有 3 项这样失败，重跑后通过。
-- 多数测试用的是虚构表单，“用户”由程序扮演。
+- 目前只支持 Linux 上的网页表单，浏览器里还没有你的登录。
+- 程序能确认值填进了哪一栏，不能确认值本身对不对。**提交前请看一眼。**
+- “提交前停下”靠按钮上的中英文字判断。
+- 不是通用的电脑操控程序：60 个没见过的桌面任务做对 48%，其他程序里最好的是 72%（[详情](docs/experiments.md#results)）。
+
+## 计划
+
+- [ ] 使用你自己的登录，你同意之前页面只读
+- [ ] 支持 macOS 和 Windows
+- [ ] 在真实的内部系统上试用
+
+## 参与
+
+欢迎提 issue 和 pull request；较大的改动请先开 issue。检查不需要模型：
+
+```bash
+cd hand && ../.venv/bin/python test_hand.py
+```
+
+`hand/` 是 MCP 服务和执行程序，`bench/` 是底层操控循环和桌面测试，`results/` 是每一次运行的记录。
 
 ## 许可证
 
-[Apache License 2.0](LICENSE)。可以使用、修改和分发，也可以商用；分发时要保留许可证和声明，并注明改了什么。贡献者同时授权其贡献所涉及的专利；谁就本项目发起专利诉讼，谁的专利授权就终止。除非另有说明，你提交的贡献也按同一许可证授权。
-
-用来对比的其他项目、模型和依赖包各有自己的许可证。
+[Apache License 2.0](LICENSE)
