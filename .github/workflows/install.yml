@@ -17,8 +17,14 @@ jobs:
         with: { node-version: "22" }
       - run: pip install -q -r requirements.txt          # for the check only
       - run: npm install -g --silent @anthropic-ai/claude-code && claude --version
-      - run: claude plugin install aladdone --marketplace callzhang/aladdone && claude plugin list
-      - name: The first conversation gets it (Claude Code fetches the package when it starts; no login needed to see that)
+      - name: Install
+        run: |          # in a terminal of its own, to see what a person sees
+          cat > person.py <<'Y'
+          import pty,sys; sys.exit(pty.spawn(["sh","-c","curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh"])>>8)
+          Y
+          python person.py </dev/null | tee install.log; claude plugin list; grep -q "100.0%" install.log
+        timeout-minutes: 4
+      - name: The first conversation gets it (no login needed to see that)
         run: |          # 0: wait until the connection is there or has failed, at most Claude Code's own 30 s; the ordinary start goes on without waiting
           cat > look.py <<'Y'
           import json,os,subprocess,time
@@ -30,5 +36,8 @@ jobs:
           python look.py
         timeout-minutes: 3
       - name: What was installed fills in the practice form
-        run: P=$(find ~/.claude/plugins -name start.sh | grep mcpb); echo "$P"; ls -l@ "$(dirname "$P")" 2>/dev/null || ls -l "$(dirname "$P")"; /bin/sh "$P" --version; python pack/check.py /bin/sh "$P"
+        run: P="$HOME/.local/share/aladdone-app/aladdone"; "$P" --version; python pack/check.py "$P"
         timeout-minutes: 4
+      - name: Again, as an update
+        run: curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh && python look.py
+        timeout-minutes: 3

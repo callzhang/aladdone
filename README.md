@@ -48,10 +48,12 @@ You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrom
 **1. Install**
 
 ```bash
-claude plugin install aladdone --marketplace callzhang/aladdone
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh
 ```
 
-**2. Try it.** Start Claude Code anew; the first start fetches the program, about 100 MB. Then say:
+It downloads the program for your system (25 to 53 MB, with a progress bar) and registers it with Claude Code. Stopped halfway? Run it again, it goes on from there. The same command updates.
+
+**2. Try it.** Start Claude Code anew and say:
 
 > Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
@@ -65,6 +67,8 @@ Filling in forms needs no model. Pressing buttons and testing do: see [Configura
 
 <details>
 <summary>Other MCP clients, from source, servers without a desktop</summary>
+
+**As a plugin from the marketplace**, without a script: `claude plugin install aladdone --marketplace callzhang/aladdone`. The first start of Claude Code then fetches about 100 MB and shows no progress.
 
 **Claude Desktop and other clients that take MCP bundles:** `aladdone.mcpb` from the [releases](https://github.com/callzhang/aladdone/releases). Tried in Claude Code only.
 
@@ -113,10 +117,10 @@ MCP clients show them with the server's name in front, for example `mcp__aladdon
 
 ### Configuration
 
-Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested. With the plugin, give it at installation (add `--config llm_key=…` if it needs a key):
+Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested. Give it at installation; the same command also adds it later (add `--config llm_key=…` if it needs a key):
 
 ```bash
-claude plugin install aladdone --marketplace callzhang/aladdone --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
 ```
 
 From source, set these variables:

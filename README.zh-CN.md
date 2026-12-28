@@ -48,10 +48,12 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 **1. 安装**
 
 ```bash
-claude plugin install aladdone --marketplace callzhang/aladdone
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh
 ```
 
-**2. 试一下。** 重新启动 Claude Code；第一次启动会下载程序，约 100 MB。然后说：
+它会下载适合你系统的程序（25 到 53 MB，有进度条），并登记到 Claude Code。中途断了就再运行一次，会接着下载。更新也用这条命令。
+
+**2. 试一下。** 重新启动 Claude Code，说：
 
 > 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 
@@ -65,6 +67,8 @@ claude plugin install aladdone --marketplace callzhang/aladdone
 
 <details>
 <summary>其他 MCP 客户端、从源码运行、没有桌面的服务器</summary>
+
+**从插件市场安装**，不运行脚本：`claude plugin install aladdone --marketplace callzhang/aladdone`。这样装，第一次启动 Claude Code 时会下载约 100 MB，而且不显示进度。
 
 **Claude Desktop 等支持 MCP 安装包的客户端：** 从 [releases](https://github.com/callzhang/aladdone/releases) 下载 `aladdone.mcpb`。目前只在 Claude Code 里试过。
 
@@ -113,10 +117,10 @@ sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2
 
 ### 配置
 
-填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。用插件时，安装时一起填上（需要密钥就再加 `--config llm_key=…`）：
+填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。安装时一起填上，装好以后再运行一次也可以（需要密钥就再加 `--config llm_key=…`）：
 
 ```bash
-claude plugin install aladdone --marketplace callzhang/aladdone --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
 ```
 
 从源码运行时，设这些变量：
