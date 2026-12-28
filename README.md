@@ -174,6 +174,10 @@ A practice office site, 80 jobs with memory and the same 80 without; 32 of the 8
 | tokens per job, all ten times | **4,574** | 9,932 |
 | tokens per job, 4th to 6th time | **0** | 9,824 |
 | tokens per job, 7th and 8th time, just redesigned | 8,385 | 10,484 |
+| median time, 1st time | 9.3 s | 9.4 s |
+| median time, 4th to 6th time | **4.2 s** | 8.9 s |
+| median time, 7th and 8th time, just redesigned | 8.6 s | 8.9 s |
+| median time, 10th time | 4.7 s | 8.5 s |
 
 Small samples on invented forms and pages, on a busy machine. Playwright MCP is a general browser tool and does far more than forms. Setup, raw runs and unfavourable results: [How it works](docs/how-it-works.md#4-experiments), [all experiments](docs/experiments.md).
 
