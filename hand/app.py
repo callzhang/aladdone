@@ -45,7 +45,8 @@ class App(Live):
     def open(s,name):
         """The window of a program that runs, else the program is started. NAME or NAME/WINDOW TITLE."""
         name,_,title=name.partition("/"); same=lambda x:flat(x.get("name")).lower()==name.lower() or (x.get("bundle_id") or "").lower()==name.lower()
-        a=next((x for x in s.c.call("list_apps").get("apps") or [] if x.get("running") and x.get("pid") and same(x)),None)
+        a=next((w for w in s.c.call("list_windows").get("windows") or [] if flat(w["app_name"]).lower()==name.lower()),None)          # also programs that are not installed as an app
+        a=a or next((x for x in s.c.call("list_apps").get("apps") or [] if x.get("running") and x.get("pid") and same(x)),None)
         if not a: a=s.c.call("launch_app",name=name)
         if not a.get("pid"): raise NoApp(f'The program "{name}" was not found. {flat(a.get("says"))[:300]}')
         s.pid=a["pid"]; s.name=name
@@ -60,7 +61,7 @@ class App(Live):
         g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=4000); E=g.get("elements")
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
         f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
-        for e in E:
+        for e in [*(g.get("observations") or []),*E]:          # words that cannot be operated are listed apart
             if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))): lab.append((t,f(e))); web.append([t,True])
         def beside(b):
             """The words that stand to the left of a field, else right above it."""
