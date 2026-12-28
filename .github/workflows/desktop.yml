@@ -27,7 +27,7 @@ jobs:
           D=/Applications/CuaDriver.app/Contents/MacOS/cua-driver; ls /Applications/CuaDriver.app/Contents/MacOS; "$D" --version
           perl -e 'alarm shift; exec @ARGV' 100 python -u pack/desktop/probe.py || true; screencapture -x screen.png || true
       - name: The whole way, with our own program
-        run: perl -e 'alarm shift; exec @ARGV' 120 python -u pack/desktop/check.py "$PWD/form"
+        run: perl -e 'alarm shift; exec @ARGV' 200 python -u pack/desktop/check.py "$PWD/form"
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "screen-${{ matrix.os }}", path: screen.png }

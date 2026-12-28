@@ -9,6 +9,10 @@ class NoApp(RuntimeError): pass
 BLIND="(cannot be read)"          # Cua Driver 0.87 does not say what a date field of macOS holds
 # what macOS, Windows and Linux call a control -> what the page reader calls it
 ROLE={"textfield":"entry","textarea":"entry","searchfield":"entry","edit":"entry","entry":"entry","text":"entry","document":"entry","securetextfield":"password text","passwordtext":"password text","popupbutton":"combo box","combobox":"combo box","checkbox":"check box","switch":"switch","radiobutton":"radio button","button":"push button","pushbutton":"push button","link":"link","datetimearea":"entry","datefield":"entry","spinbutton":"spin button","spinner":"spin button","tab":"page tab","tabitem":"page tab","pagetab":"page tab"}
+# what is pressed without asking, by its exact name; every other button may save, send or discard something, and a program has nothing that could hold that back
+SAFE={"next","back","previous","search","find","more","edit","new","show details","hide details","下一步","上一步","返回","搜索","查找","更多","展开","收起","编辑","新建","新增"}
+PRESS=("push button","link","page tab"); word=lambda t:flat(t).rstrip(".… ›»>").lower()
+def safe(role,name): return role=="page tab" or word(name) in SAFE
 LABEL={"statictext","label","heading"}; FIELDS=("entry","password text","combo box","check box","switch","radio button","spin button"); TICK=("check box","switch","radio button")
 def role(e): return re.sub(r"^AX|[ _-]","",e["role"]).lower()
 class Driver:
@@ -60,10 +64,14 @@ class App(Live):
             if W: break
             time.sleep(.25)
         else: raise NoApp(f'"{name}" has no window'+(f' called "{title}".' if title else "."))
-        w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.win=w["window_id"]; s.box=w["bounds"]; s.W,s.H=int(s.box["width"]),int(s.box["height"])
+        w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.turn(w)
     def read(s):
         """The window as the list that page.js gives of a page."""
-        g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=4000); E=g.get("elements")
+        for wait in(4000,8000,15000):          # a busy program gives a part of its window, or nothing at all
+            g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=wait); E=g.get("elements")
+            if not g["ok"] or E and not(g.get("truncated") and len(E)<1500): break
+            time.sleep(.3)
+        else: raise NoApp(f'"{s.name}" does not answer: its window could only be read in part. Nothing was done with it; try again when it is less busy.')
         if not g["ok"] and not any(w["window_id"]==s.win for w in s.c.call("list_windows",pid=s.pid).get("windows") or []): s.dead=f'The window of "{s.name}" was closed.'; raise NoApp(s.dead)
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
         f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
@@ -115,6 +123,33 @@ class App(Live):
         """The control at this place is pressed by itself, without the pointer."""
         I=[i for i in s.last["items"] if i["box"][0]<=x<=i["box"][2] and i["box"][1]<=y<=i["box"][3]]
         if I: s.c.call("click",pid=s.pid,window_id=s.win,element_token=min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]))["t"],**({"button":"right"} if b==3 else {}),**({"count":n} if n>1 else {}))
+    def harmless(s,name): return word(name) in SAFE
+    def windows(s): return {w["window_id"]:w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer")}
+    def turn(s,w): s.win=w["window_id"]; s.box=w["bounds"]; s.W,s.H=int(s.box["width"]),int(s.box["height"])
+    def state(s): r=s.read(); return r,(s.win,[w for w,_ in r["web"]],r["form"],[(x["role"],x["name"],x["off"]) for x in r["items"]])
+    def buttons(s,r): return list(dict.fromkeys(x["name"] for x in r["items"] if x["role"] in PRESS and not x["off"]))
+    def press(s,name,allow=()):
+        """Press this button once and say what came of it. state: done, needs your OK, no reaction, stuck."""
+        r,was=s.state(); X=[x for x in r["items"] if x["role"] in PRESS and flat(x["name"])==flat(name)]
+        if r["cut"]: return {"state":"stuck","why":"The window holds too much to be read whole, so it is not certain which button this is. The user presses it."}
+        if len(X)!=1 or X[0]["off"]: return {"state":"stuck","why":f'"{name}" cannot be pressed now.' if len(X)==1 else f'There are {len(X)} buttons called "{name}".' if X else f'There is no button "{name}".',"buttons":s.buttons(r)}
+        if not safe(X[0]["role"],name) and word(name) not in {word(a) for a in allow}: return {"state":"needs your OK","button":flat(name)}
+        W=s.windows(); a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=X[0]["t"]); t=time.time(); last=None; now=was; title=""
+        while time.time()-t<5:
+            N=s.windows(); new=[w for i,w in N.items() if i not in W and w["is_on_screen"]]
+            if new: s.turn(max(new,key=lambda w:w["bounds"]["width"]*w["bounds"]["height"])); W=N; last=None
+            elif s.win not in N:          # it closed its window
+                if not N: s.dead=f'"{s.name}" closed its last window.'; return {"state":"done","after":{"window":"closed"}}
+                s.turn(max(N.values(),key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"]))); last=None
+            try: r,now=s.state()
+            except NoApp:
+                if s.dead: s.dead=None; continue          # closed in this moment
+                raise
+            if now!=was and now==last: break          # it has changed and come to rest
+            last=now; time.sleep(.2)
+        if now==was: return {"state":"no reaction","why":f'"{name}" was pressed and nothing visible changed. It may have worked all the same: do not press it again, let the user look.' if a["ok"] else f'"{name}" could not be pressed: {flat(a["says"])[:200]}'}
+        words=[w for w in now[1] if w not in was[1]]; gone=[w for w in was[1] if w not in now[1]]
+        return {"state":"done","after":{**({"window":r["more"]["title"] or "without a title"} if now[0]!=was[0] else {}),"new words":words[:40],**({"gone":gone[:20]} if gone and now[0]==was[0] else {}),"buttons":s.buttons(r)}}
     def key(s,k): s.c.call("press_key",pid=s.pid,window_id=s.win,key=k)
     def type(s,t,ms=4): s.c.call("type_text",pid=s.pid,window_id=s.win,text=t)
     def read_only(s,on): pass          # a program on this computer has no requests that could be held back: some keep what is typed at once

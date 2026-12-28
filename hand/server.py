@@ -12,7 +12,7 @@ from live import NoBrowser, wanted
 from app import NoApp
 OWN=wanted()!="private"          # the browser of the user
 H=[None]; B=Book(); ONLY=[False]; AT=[None]; PRACTICE=[]
-M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page "+("in a window of its own in the user's browser, with the user's logins; it touches no other tab" if OWN else "in its own private browser (no logins, nothing of the user's session)")+", carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job. It also fills in the fields of programs outside the browser: give `app` in place of `url`; this needs Cua Driver on this computer. To try it out, the url \"practice\" opens a practice order form that comes with it (customers such as Elmstead Labs, items such as Office chair)."+(" The first call of a conversation makes the browser ask the user whether to allow remote debugging: tell the user beforehand to click Allow." if OWN else ""))
+M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page "+("in a window of its own in the user's browser, with the user's logins; it touches no other tab" if OWN else "in its own private browser (no logins, nothing of the user's session)")+", carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job. It also fills in the fields and presses the buttons of programs outside the browser: give `app` in place of `url`; this needs Cua Driver on this computer. To try it out, the url \"practice\" opens a practice order form that comes with it (customers such as Elmstead Labs, items such as Office chair)."+(" The first call of a conversation makes the browser ask the user whether to allow remote debugging: tell the user beforehand to click Allow." if OWN else ""))
 def close(tabs=True):
     if H[0]: h,H[0]=H[0],None; h.close(tabs)
 atexit.register(close,False)          # a window in the user's browser stays, with what is filled in
@@ -35,7 +35,7 @@ async def tried(work):
     except httpx.TransportError as e:
         no=not os.environ.get("LLM_URL"); return {"error":("No model is set up. " if no else f"The model at LLM_URL does not answer ({type(e).__name__}). ")+"Aladdone needs one to press buttons and to carry out tests; filling in the fields of a form (fill_only) works without. What was filled in is still there. The user sets the model address in the settings of the plugin, or as LLM_URL."}
 @M.tool(name="do")
-async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="",app:str|None=None)->str:
+async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="",app:str|None=None,press:list[str]=[])->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
 
     goal: what to do, in one or two sentences, without the data. values: every piece of data to enter or choose, by name, exactly as it should appear (dates in the format of the page, yes/no for checkboxes). Rows of a table in the form: a list with one entry per row, {NAME OF THE TABLE:[{COLUMN:VALUE,COLUMN:VALUE},{COLUMN:VALUE,COLUMN:VALUE}]}.
@@ -44,7 +44,8 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
     fill_only: true if the job is only to fill in a form and to press nothing at the end (taken as true after `look` unless you say false). Then call `look` first and name the values exactly like the fields it lists (a table: its name, with its columns as names): the program enters them by itself, at once and without a mix-up; a name that is no field is reported back. Without url the page goes on as it is: give only what is to be added or changed. To take rows out of a table begin afresh, with url and all values.
     corrects: only if THE USER said that something was filled in wrong and this call puts it right on the open page: a value that went into the wrong field, a wrong value, something left out. Say in a few words what kind of thing was wrong ("the delivery instructions were in the wrong field"), without the data themselves. Give the right values by the names of the fields, and "" for a field that has to be empty again. The program compares the form before and after, learns from it, and `look` warns the next time. Not if only the facts have changed since. If the user also gave a rule or a reason, keep it with `note`.
     background: only what Aladdone needs to know to do this. limits: what it must not do. expect: texts that must be on the page at the end if the page works correctly; work them out yourself beforehand. They are compared by the program and not shown to its model.
-    app: in place of url: the name of a program on this computer whose window is to be filled in, "NAME" or "NAME/TITLE OF THE WINDOW". Only fields are filled in there; no button is pressed, the user does that. Some programs keep at once what is entered.
+    app: in place of url: the name of a program on this computer whose window is to be filled in, "NAME" or "NAME/TITLE OF THE WINDOW". Some programs keep at once what is entered. What is not in values or press is not done there: goal alone does nothing in a program.
+    press: only with app: the names of the buttons to press there after filling in, in order, exactly as `look` lists them. Aladdone stops before every button that may save, send or discard something and says so; ask THE USER, then call again with allow.
     allow: names of buttons that cannot be undone (delete, send, submit, pay ...) and that THE USER has agreed to. Never fill this in without the user's OK; without it Aladdone stops there and says so.
 
     The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; fields: in which field it is, check this the first times, a value in the wrong field is learned too; empty (fill_only): the fields that hold nothing now, those that are required apart, also those that only appeared after a choice; to fill them in call again without url; a fill_only answer is short: how many values are in the form, and only what is not as asked; expect: for each text whether it is on the page; screen: the words on the page.
@@ -52,12 +53,13 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
     url="app:"+app if app else site(url)
     if url and not app and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     if native(url or AT[0]):
-        if fill_only is False or allow: return "Nothing was done: in a program Aladdone only fills in fields. The user presses the buttons."
+        if not values and not press: return "Nothing was done: in a program give the values for the fields, the names of the buttons as press, or both."
         fill_only=True
+    elif press: return "Nothing was done: press is for programs (app). On a web page say in goal what is to be pressed."
     if isinstance(values,str):          # a local model sometimes writes them as text, with a bracket too many
         try: v,n=json.JSONDecoder().raw_decode(values.strip()); assert isinstance(v,dict) and not values.strip()[n:].strip("}] \n\t"); values=v
         except (ValueError,AssertionError): return "Nothing was done: values must be an object, {name of the field: value}."
-    if (fill_only or fill_only is None and ONLY[0] and url in(None,AT[0])) and not values: return "Nothing was done: values is empty. Give every value to enter, by the name of its field; this tool sees only what you give it here."
+    if (fill_only or fill_only is None and ONLY[0] and url in(None,AT[0])) and not values and not press: return "Nothing was done: values is empty. Give every value to enter, by the name of its field; this tool sees only what you give it here."
     if fill_only is not None or url and url!=AT[0]: ONLY[0]=bool(fill_only)
     same=url==AT[0]
     old=AT[0]
@@ -71,13 +73,16 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
             begin(url)
         elif url:
             if fill_only and same: lost.extend(H[0].holds())
-            H[0].go(url)
-        return H[0].do({"goal":goal,"values":values,"skill":skill,"background":background,"limits":limits,"expect":expect,"allow":allow,"fill_only":fill_only,"sources":sources,"corrects":corrects},max(120,60+6*len(spread(values))),40)
+            if not (native(url) and same and not values): H[0].go(url)          # only to press goes on in the window that is open, which may be a question of the program
+        if press and not values: return H[0].press(press,allow)
+        r=H[0].do({"goal":goal,"values":values,"skill":skill,"background":background,"limits":limits,"expect":expect,"allow":allow,"fill_only":fill_only,"sources":sources,"corrects":corrects},max(120,60+6*len(spread(values))),40)
+        if press: r={**r,**H[0].press(press,allow)} if r["state"]=="done" and all(r["entered"].values()) else {**r,"pressed":[],"not pressed":press}          # never with a value missing
+        return r
     def short(r):
         """For a form that was only filled in: what is worth reading, the rest is as asked."""
         if not fill_only or "entered" not in r: return r
         no=[k for k,v in r["entered"].items() if not v]; other={k:f for k,f in r.get("fields",{}).items() if k!=f}
-        return {k:r[k] for k in("state","by","ask","why","program stopped","note","learned from the correction","held back","the page said","calls","tokens","secs") if k in r}|{"empty":[x for x in r.get("empty",[]) if not x.endswith(" (required)")]}|({"empty but required: find the value or ask the user":[x[:-11] for x in need]} if (need:=[x for x in r.get("empty",[]) if x.endswith(" (required)")]) else {})|{"entered":f"{len(r['entered'])-len(no)} of {len(r['entered'])}"}|({"not entered":no,"screen":r["screen"]} if no else {})|({"in a field of another name":other} if other else {})|({"the page was loaded afresh because you gave url, and these are empty again; to add to a page leave url out":gone} if (gone:=[x for x in lost if x in {y.removesuffix(" (required)") for y in r.get("empty",[])}]) else {})
+        return {k:r[k] for k in("state","by","ask","why","program stopped","note","pressed","not pressed","after","holds","buttons","learned from the correction","held back","the page said","calls","tokens","secs") if k in r}|{"empty":[x for x in r.get("empty",[]) if not x.endswith(" (required)")]}|({"empty but required: find the value or ask the user":[x[:-11] for x in need]} if (need:=[x for x in r.get("empty",[]) if x.endswith(" (required)")]) else {})|{"entered":f"{len(r['entered'])-len(no)} of {len(r['entered'])}"}|({"not entered":no,"screen":r["screen"]} if no else {})|({"in a field of another name":other} if other else {})|({"the page was loaded afresh because you gave url, and these are empty again; to add to a page leave url out":gone} if (gone:=[x for x in lost if x in {y.removesuffix(" (required)") for y in r.get("empty",[])}]) else {})
     return json.dumps(short(await tried(work)),ensure_ascii=False)
 @M.tool(name="look")
 async def look_(url:str="",app:str="")->str:

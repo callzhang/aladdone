@@ -417,7 +417,7 @@ class Hand:
             (T.setdefault(m[1],[]) if m else out).append(f)
         known={w for f in [*out,*(f for c in T.values() for f in c)] for w in (f["name"],f.get("hint"))}|{*T}
         C["read"]=True; s.keep(C); later=[n for n in C["later"] if n not in {every(n) for _,n in N}]; S=C.get("sources") or {}; last=C.get("last") or []; often=[n for n,k in sorted(S.items(),key=lambda x:-x[1]) if k>1][:12]; before={k:v for k,v in (("nearly every time",often),("last time also",[n for n in last if n not in often][:12])) if v}
-        notes=[{"id":x["id"],"text":x["text"]} for x in s.noted(r)]; return {"title":(r.get("more") or {}).get("title",""),**({"what the user said earlier about filling this in, follow it unless they say otherwise now":notes} if notes else {}),**({"the user corrected this before, take care":C["corrected"]} if C.get("corrected") else {}),"fields":out,**({"only in some cases":later} if later else {}),**({"filled in from these sources before; read the same ones, or for a new case the ones of the same kind":before} if before else {}),**({"tables":T} if T else {}),"text":[w for w in dict.fromkeys(page(r)) if w not in known and len(w)>3 and not DULL.match(w)][:40]}
+        notes=[{"id":x["id"],"text":x["text"]} for x in s.noted(r)]; return {"title":(r.get("more") or {}).get("title",""),**({"what the user said earlier about filling this in, follow it unless they say otherwise now":notes} if notes else {}),**({"the user corrected this before, take care":C["corrected"]} if C.get("corrected") else {}),"fields":out,**({"only in some cases":later} if later else {}),**({"filled in from these sources before; read the same ones, or for a new case the ones of the same kind":before} if before else {}),**({"tables":T} if T else {}),"text":[w for w in dict.fromkeys(page(r)) if w not in known and len(w)>3 and not DULL.match(w)][:40],**({"buttons":s.d.buttons(r)} if hasattr(s.d,"fill") else {})}
     def noted(s,r=None):
         """What the user said earlier about this form, or about all of them. It stays with the form when some of its fields change."""
         p=s.book.path.with_name("notes.json"); N={every(n) for _,n in named(r or s.loop("").look())}; return [x for x in (json.loads(p.read_text()) if p.exists() else []) if not x["form"] or len(N&{*x["form"]})*2>len(x["form"])]
@@ -472,6 +472,22 @@ class Hand:
         return next((c for c in A if c["title"] in W and set(c["names"])<=N and N<=set(c["names"])|set(c["later"])),None) or {"title":next((w for w in W if len(w)>3 and w not in N),""),"names":sorted(N),"later":[],"lists":{}}
     def keep(s,C):
         with Book.lock: p=s.book.path.with_name("forms.json"); A=[c for c in (json.loads(p.read_text()) if p.exists() else []) if (c["title"],c["names"])!=(C["title"],C["names"])]; p.parent.mkdir(parents=True,exist_ok=True); p.with_suffix(".new").write_text(json.dumps([*A,C],ensure_ascii=False,indent=1)); p.with_suffix(".new").replace(p)
+    def press(s,names,allow=()):
+        """Buttons of a native program, one after the other, by their names. Stops before one that needs the user's OK, and at the first that does not do anything."""
+        done=[]; r={}
+        with s.busy:
+            for i,n in enumerate(names):
+                f=form(s.d.read()); mark=(s.d.win,plain(n).lower(),f)
+                if mark==s.last_press: r={"state":"stuck","why":f'"{n}" was pressed already with exactly this data. It is not pressed a second time; the user looks whether it worked.'}; break
+                r=s.d.press(n,allow)
+                if r["state"] in("done","no reaction") and not s.d.harmless(n): s.last_press=mark
+                if r["state"]!="done": break
+                done.append(n)
+            else: i=len(names)
+            if r.get("state")=="needs your OK": r["holds"]={k:"dots" if a=="password text" else v for (a,k),v in f.items() if v not in("",None)}; r["ask"]=f'The next step is "{r.pop("button")}", which may save, send or discard something. Everything before it is done. Show the user what the window holds and ask; if they agree, call `do` again with app, press={json.dumps(names[i:],ensure_ascii=False)} and allow=["{names[i]}"], without values.'
+            elif names[i:]: r["not pressed"]=names[i+(r["state"]=="no reaction"):]
+            return {**r,"pressed":done+(names[i:i+1] if r["state"]=="no reaction" else [])}
+    last_press=None
     def opened(s,role,name,L):
         """The choices of a list that the page draws itself; for a window to search in, only that it is one."""
         x,r=s.find(role,name,L); p=x and L.aim(x)
