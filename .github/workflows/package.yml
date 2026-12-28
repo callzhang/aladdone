@@ -24,7 +24,7 @@ jobs:
         timeout-minutes: 4
       - name: The default browser, with Chrome's question
         if: runner.os == 'macOS'
-        run: brew install -q coreutils; DEFAULT=1 bash pack/permission.sh "$PWD/$(ls dist/aladdone-*)"
+        run: DEFAULT=1 bash pack/permission.sh "$PWD/$(ls dist/aladdone-*)"
         timeout-minutes: 7
       - uses: actions/upload-artifact@v4
         if: always() && runner.os == 'macOS'
