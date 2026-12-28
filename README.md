@@ -55,7 +55,7 @@ claude plugin install aladdone --marketplace callzhang/aladdone
 
 > Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
-**3. Let it use your browser, once.** The first time, Chrome does not let it in yet. On macOS it opens the page with the switch for you; on Linux open `chrome://inspect/#remote-debugging` yourself. Turn on "Allow remote debugging for this browser instance", tell your assistant to go on, and click "Allow" when Chrome asks.
+**3. Let it use your browser, once.** The first time, Chrome does not let it in yet. On macOS it opens the page with the switch for you; on Linux open `chrome://inspect/#remote-debugging` yourself. Turn on "Allow remote debugging for this browser instance", tell your assistant to go on, and click "Allow" when Chrome asks. macOS may also ask whether Chrome may find devices on local networks; Aladdone does not need that.
 
 A window opens, the form is filled in and left there for you to check. The practice form comes with the package and is served on your computer only.
 

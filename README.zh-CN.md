@@ -55,7 +55,7 @@ claude plugin install aladdone --marketplace callzhang/aladdone
 
 > 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 
-**3. 允许它使用你的浏览器，只需一次。** 第一次用时 Chrome 还不让它连。在 macOS 上，它会替你打开那个开关所在的页面；在 Linux 上请自己打开 `chrome://inspect/#remote-debugging`。勾选“Allow remote debugging for this browser instance”，让助手继续，Chrome 询问时点“Allow”。
+**3. 允许它使用你的浏览器，只需一次。** 第一次用时 Chrome 还不让它连。在 macOS 上，它会替你打开那个开关所在的页面；在 Linux 上请自己打开 `chrome://inspect/#remote-debugging`。勾选“Allow remote debugging for this browser instance”，让助手继续，Chrome 询问时点“Allow”。macOS 可能还会问是否允许 Chrome 查找本地网络上的设备，Aladdone 用不到这个权限。
 
 它会新开一个窗口，填好表，留在那里给你检查。练习表就在安装包里，只在你的电脑上运行。
 
