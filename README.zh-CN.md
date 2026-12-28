@@ -51,7 +51,7 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-**2. 试一下。** 新开一个对话，说：
+**2. 试一下。** 重新启动 Claude Code；第一次启动会下载程序，约 100 MB。然后说：
 
 > 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 

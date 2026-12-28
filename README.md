@@ -51,7 +51,7 @@ You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrom
 claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-**2. Try it.** Say in a new conversation:
+**2. Try it.** Start Claude Code anew; the first start fetches the program, about 100 MB. Then say:
 
 > Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
