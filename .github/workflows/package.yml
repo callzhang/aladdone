@@ -1,0 +1,53 @@
+# Builds the program for each system on that system, tries it there in a real Chrome, and puts all into one bundle. A tag v* makes a release of it.
+name: package
+on:
+  push: { branches: [package], tags: ["v*"] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  program:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, ubuntu-22.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -r requirements.txt pyinstaller==6.*
+      - run: python pack/build.py one
+      - run: |
+          "$(ls dist/aladdone-*)" --version
+          ls "/Applications/Google Chrome.app" >/dev/null 2>&1 && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version || google-chrome --version
+      - name: The finished program in an open Chrome
+        run: python pack/check.py "$PWD/$(ls dist/aladdone-*)"
+        timeout-minutes: 4
+      - uses: actions/upload-artifact@v4
+        with: { name: "program-${{ matrix.os }}", path: dist/aladdone-*, if-no-files-found: error }
+  checks:
+    strategy: { fail-fast: false, matrix: { part: ["learns once faults asks lent covered", "notes judge reads corrects approval", "own"] } }
+    runs-on: macos-15
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -r requirements.txt
+      - name: The component library of the practice form
+        run: |
+          mkdir -p lib npm && cd npm && npm init -y >/dev/null && npm i --silent --ignore-scripts antd@4.24.16 react@17.0.2 react-dom@17.0.2 moment@2.29.4
+          cp node_modules/antd/dist/antd.min.css node_modules/antd/dist/antd-with-locales.min.js node_modules/react/umd/react.production.min.js node_modules/react-dom/umd/react-dom.production.min.js node_modules/moment/min/moment-with-locales.min.js ../lib/
+      - name: All checks in an open Chrome
+        run: |
+          D="$RUNNER_TEMP/chrome"; mkdir "$D"; "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$D" --remote-debugging-port=0 --no-first-run --no-default-browser-check --use-mock-keychain about:blank >/dev/null 2>&1 &
+          for i in $(seq 60); do [ -f "$D/DevToolsActivePort" ] && break; sleep .5; done
+          cd hand && TEST_BROWSER="$D" APPROVAL_LIB="$PWD/../lib" python test_hand.py ${{ matrix.part }}
+  bundle:
+    needs: program
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: programs }
+      - run: python3 pack/build.py bundle programs
+      - uses: actions/upload-artifact@v4
+        with: { name: bundle, path: dist/aladdone.mcpb }

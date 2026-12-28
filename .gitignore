@@ -7,3 +7,4 @@ results/arena/**/events.jsonl
 results/arena/**/agent.log
 # holds local paths; the numbers are in micro.jsonl
 results/micro.log
+dist/

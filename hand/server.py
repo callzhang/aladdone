@@ -1,6 +1,8 @@
 """Aladdone for a conversation: a connector (MCP, over stdin/stdout) for Claude Code or any other program that speaks it. LLM_API_KEY must be set.
 {"mcpServers":{"aladdone":{"command":"python","args":["…/hand/server.py"],"env":{"LLM_API_KEY":"${LLM_API_KEY}"}}}}"""
-import atexit, json, sys, time
+import atexit, json, os, sys, time
+for k in("LLM_URL","LLM_MODEL","LLM_API_KEY"):          # a setting that the user left empty may arrive as its own name
+    if os.environ.get(k,"").startswith("${"): del os.environ[k]
 from typing import Any
 from urllib.parse import urlparse
 import anyio
@@ -97,4 +99,11 @@ def stop_()->str:
 async def close_()->str:
     """Close the browser of Aladdone, or its window in the user's browser with everything that is filled in there and not sent. Not needed at the end of a conversation."""
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
-if __name__=="__main__": M.run()
+if __name__=="__main__":
+    if sys.argv[1:]==["--version"]:
+        from pathlib import Path
+        d=Path(__file__).parent; print("aladdone",next(p.read_text().strip() for p in(d/"VERSION",d.parent/"pack/VERSION") if p.exists()))
+    elif sys.argv[1:]==["practice"]:          # the practice site, to try it out
+        import threading; from office import Office
+        print(Office(port=8123).url+"#new",flush=True); threading.Event().wait()
+    else: M.run()

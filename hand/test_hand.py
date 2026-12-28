@@ -247,7 +247,7 @@ def own():
     w=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=w.serve_forever,daemon=True).start(); u=f"http://127.0.0.1:{w.server_port}"; d=tempfile.mkdtemp(prefix="hand-")
     try: live.Live("about:blank",d); raise AssertionError("connected to nothing")
     except live.NoBrowser as e: assert "chrome://inspect" in str(e)
-    p=subprocess.Popen(["xvfb-run","-a","google-chrome",f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic",u+"/login"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); h=None
+    p=subprocess.Popen([*(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","--use-mock-keychain"] if sys.platform=="darwin" else ["xvfb-run","-a","google-chrome"]),f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic",u+"/login"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); h=None
     def play(h,*R): h.__class__=type("H",(Hand,),{"loop":lambda h,t:setattr(l:=Hand.loop(h,t),"ask",lambda p,n,f=say(*R):f(l,p,n)) or l})
     tabs=lambda h:sorted((t["title"],t["url"]) for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["type"]=="page")
     try:
