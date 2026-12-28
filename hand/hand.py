@@ -207,6 +207,10 @@ class Loop(DeltaLoop):
             if no: s.told_+=1; s.fin=False; s.did=True; s.fail("Not finished: these values are in no field yet: "+", ".join(no)+". Enter them, or emit w if the task does not need them.")
     def put(s,x,want,again=None,r=None,name=None):
         """Make a field of a web page hold this value: clear it, type or choose, and look whether it does. Returns what went wrong, or None. r: a look made just now; name: for a control of an older list."""
+        if hasattr(s.d,"fill"):          # a native program
+            bad=s.d.fill(x["role"],name or called(x,r or s.look()),want)
+            if not bad: s.kept[x["role"],name or called(x,r or s.look())]=want
+            return bad
         d=s.d; r=r or s.look(); role,name=x["role"],name or called(x,r); v=None
         for n in range(2):
             if n: r=s.look(); x=again() if again else x
@@ -379,7 +383,8 @@ class Hand:
         s.web=isinstance(start,str); s.live=s.web and not hold and (live or s.live)
         if s.live:
             from live import Live
-            s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start; s.src=set(); s.guard=None; s.d=Live(start,s.live,w,h)
+            from app import App
+            s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start; s.src=set(); s.guard=None; s.d=App(start[4:]) if start.startswith("app:") else Live(start,s.live,w,h)
             try: s.d.settle(); s.loop("").rest(); return
             except BaseException: s.close(); raise
         cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection,Translate"]+["about:blank" if hold else start] if s.web else start
@@ -398,7 +403,7 @@ class Hand:
     def go(s,url):
         """Another page in the same window, or the same one afresh."""
         s.anew=True
-        if s.live: s.d.open(url); s.waiting=None; s.src=set(); s.loop("").rest(None,8); return
+        if s.live: s.d.open(url.removeprefix("app:")); s.waiting=None; s.src=set(); s.loop("").rest(None,8); return
         s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.src=set(); s.loop("").rest(None,8)
     def view(s):
         """What there is to fill in, read by the program: every field with its kind, hint and choices, whether it is marked as required, and the tables with their columns. Nothing is entered; lists are opened and closed again."""
@@ -470,7 +475,7 @@ class Hand:
     def opened(s,role,name,L):
         """The choices of a list that the page draws itself; for a window to search in, only that it is one."""
         x,r=s.find(role,name,L); p=x and L.aim(x)
-        if not p: return {}
+        if not p or hasattr(s.d,"fill"): return {}          # a native list would come to the front of what the user is doing
         was=page(r); s.d.click(*p); t=time.time(); new=[]; box=False; n=0
         while time.time()-t<3 and n<3:
             time.sleep(.12); r=L.look(); box=any(i.get("pop") and i.get("web") and i["role"] in("entry","text") for i in r.get("items") or []); w=list(dict.fromkeys(w for w in page(r) if w not in was)); n=n+1 if w and w==new else 0; new=w

@@ -1,0 +1,114 @@
+"""A native program in place of a web page, read and operated through Cua Driver (https://github.com/trycua/cua, MIT), which the user installs and allows. Aladdone keeps what it does on
+pages: it finds the fields, enters the values, reads every one back, remembers and learns. Here is only the translation: the controls Cua Driver reports become the list that page.js gives of a page.
+CUA_DRIVER: the program, if it is not where its installer puts it."""
+import json, os, queue, re, shutil, subprocess, threading, time
+from pathlib import Path
+from live import Live
+MAC=Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"); flat=lambda t:" ".join(str(t or "").split())
+class NoApp(RuntimeError): pass
+# what macOS, Windows and Linux call a control -> what the page reader calls it
+ROLE={"textfield":"entry","textarea":"entry","searchfield":"entry","edit":"entry","entry":"entry","text":"entry","document":"entry","securetextfield":"password text","passwordtext":"password text","popupbutton":"combo box","combobox":"combo box","checkbox":"check box","switch":"switch","radiobutton":"radio button","button":"push button","pushbutton":"push button","link":"link","datetimearea":"entry","datefield":"entry","spinbutton":"spin button","spinner":"spin button","tab":"page tab","tabitem":"page tab","pagetab":"page tab"}
+LABEL={"statictext","label","heading"}; FIELDS=("entry","password text","combo box","check box","switch","radio button","spin button"); TICK=("check box","switch","radio button")
+def role(e): return re.sub(r"^AX|[ _-]","",e["role"]).lower()
+class Driver:
+    """The connection to Cua Driver: MCP over stdin/stdout, one question at a time."""
+    def __init__(s):
+        cmd=os.environ.get("CUA_DRIVER") or (str(MAC) if MAC.exists() else shutil.which("cua-driver"))
+        if not cmd: raise NoApp("To work in programs outside the browser Aladdone needs Cua Driver, which is not installed. The user installs it from https://cua.ai/docs/cua-driver and allows it to use the accessibility features.")
+        s.p=subprocess.Popen([cmd,"mcp","--legacy-mcp"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding="utf-8",bufsize=1); s.n=0; s.q=queue.Queue(); s.lock=threading.Lock(); threading.Thread(target=s.listen,daemon=True).start()
+        s.ask("initialize",60,protocolVersion="2025-06-18",capabilities={},clientInfo={"name":"aladdone","version":"0"}); s.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+    def listen(s):
+        for l in s.p.stdout:
+            try: m=json.loads(l)
+            except ValueError: continue
+            if "id" in m and "method" not in m: s.q.put(m)
+        s.q.put(None)
+    def ask(s,m,wait=30,**p):
+        with s.lock:
+            s.n+=1; s.p.stdin.write(json.dumps({"jsonrpc":"2.0","id":s.n,"method":m,"params":p})+"\n"); t=time.time()+wait
+            while True:
+                try: r=s.q.get(timeout=max(.01,t-time.time()))
+                except queue.Empty: raise TimeoutError(f"Cua Driver did not answer {m}.") from None
+                if r is None: raise NoApp("Cua Driver has ended. Is it allowed to use the accessibility features? The user runs: cua-driver permissions grant")
+                if r["id"]==s.n: break
+        if "error" in r: raise RuntimeError(r["error"].get("message"))
+        return r["result"]
+    def call(s,tool,**a):
+        """What the tool says: its data, or an error with its reason."""
+        r=s.ask("tools/call",name=tool,arguments=a); t="\n".join(c.get("text","") for c in r.get("content") or []); d=r.get("structuredContent") or {}
+        return {**d,"ok":not r.get("isError"),"says":t}
+    def close(s): s.p.stdin.close(); s.p.terminate()
+class App(Live):
+    """The window of one program, used like the window in the browser (Live)."""
+    def __init__(s,name):
+        s.W,s.H=1280,720; s.dead=None; s.over=False; s.said=[]; s.held=[]; s.at=(0,0); s.last={}; s.c=Driver(); s.open(name)
+    def open(s,name):
+        """The window of a program that runs, else the program is started. NAME or NAME/WINDOW TITLE."""
+        name,_,title=name.partition("/"); same=lambda x:flat(x.get("name")).lower()==name.lower() or (x.get("bundle_id") or "").lower()==name.lower()
+        a=next((x for x in s.c.call("list_apps").get("apps") or [] if x.get("running") and x.get("pid") and same(x)),None)
+        if not a: a=s.c.call("launch_app",name=name)
+        if not a.get("pid"): raise NoApp(f'The program "{name}" was not found. {flat(a.get("says"))[:300]}')
+        s.pid=a["pid"]; s.name=name
+        for i in range(40):
+            W=[w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer") and title.lower() in w["title"].lower()]
+            if W: break
+            time.sleep(.25)
+        else: raise NoApp(f'"{name}" has no window'+(f' called "{title}".' if title else "."))
+        w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.win=w["window_id"]; s.box=w["bounds"]; s.W,s.H=int(s.box["width"]),int(s.box["height"])
+    def read(s):
+        """The window as the list that page.js gives of a page."""
+        g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=4000); E=g.get("elements")
+        if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
+        f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
+        for e in E:
+            if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))): lab.append((t,f(e))); web.append([t,True])
+        def beside(b):
+            """The words that stand to the left of a field, else right above it."""
+            L=[(b["x"]-l["x"]-l["w"],t) for t,l in lab if -4<=b["x"]-l["x"]-l["w"]<260 and l["y"]<b["y"]+min(b["h"],26) and l["y"]+l["h"]>b["y"]] or [(b["y"]-l["y"]-l["h"]+300,t) for t,l in lab if -4<=b["y"]-l["y"]-l["h"]<24 and abs(l["x"]-b["x"])<40]
+            return min(L)[1] if L else ""
+        for e in E:
+            r=ROLE.get(role(e)); b=f(e)
+            if r=="entry" and e.get("is_password"): r="password text"
+            if not r or not b["w"] or not b["h"] or (r=="push button" and not flat(e.get("label"))): continue
+            name=flat(e.get("label")); v=e.get("value"); x0,y0=b["x"]-s.box["x"],b["y"]-s.box["y"]
+            if r in FIELDS and r not in TICK: name=beside(b) or name
+            name=name.rstrip(":： *＊") or name; n=len(out); x={"role":r,"name":name,"box":[int(x0),int(y0),int(x0+b["w"]),int(y0+b["h"])],"web":True,"k":n,"off":e.get("enabled") is False,"foc":False,"sel":bool(e.get("selected")),"on":False}
+            if r in FIELDS:
+                if r in TICK: v=e["checked"] if isinstance(e.get("checked"),bool) else flat(v).lower() in("1","true","on","yes")
+                else: v=flat(v); x["text"]=v
+                c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); s.tok[r,name+(f"#{c}" if c>1 else "")]=e["element_token"]
+            else: web.append([name,True])
+            x["t"]=e["element_token"]; out.append(x)
+        s.last={"apps":[[s.name,"app"]],"items":out,"doc":[],"page":{},"more":{"title":flat(g.get("window_title"))},"say":[],"boxes":[],"web":web,"low":[],"form":form,"nodes":len(E),"cut":bool(g.get("truncated")),"ms":0}; return s.last
+    def fill(s,r,name,want):
+        """Give this field this value, and look whether it holds it. What went wrong, or None."""
+        from hand import form
+        says=""
+        for i in range(2):
+            f=form(s.read()); t=s.tok.get((r,name))
+            if not t: return f'The field "{name}" is not in this window.'
+            if f.get((r,name))==want: return
+            a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=t) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=t,value=str(want)); says=flat(a["says"])[:200]
+            for _ in range(6):
+                v=form(s.read()).get((r,name))
+                if v==want or r=="password text" and len(v or "")==len(want): return
+                time.sleep(.1)
+        return f'The field "{name}" could not be set to "{want}"; it holds "{"dots" if r=="password text" else v}".'+(f" ({says})" if says and not a["ok"] else "")
+    def js(s,q):
+        """What the reader of a page is asked, answered for this window."""
+        w,_,a=q.partition(" ")
+        if w=="look": return s.read()
+        if w=="print": return json.dumps([(x["role"],x["name"],x.get("text"),x["box"]) for x in s.read()["items"]])
+        x=next((x for x in s.last.get("items") or [] if w in("aim","now") and x["k"]==int(a.split()[0])),None)
+        if not x: return {"ok":False}
+        if w=="aim": return {"ok":True,"box":x["box"],"clear":True}
+        return {"ok":True,"foc":False,"v":s.last["form"][x["f"]][2] if x.get("f") is not None else None}
+    def click(s,x,y,b=1,n=1,mod=0):
+        """The control at this place is pressed by itself, without the pointer."""
+        I=[i for i in s.last["items"] if i["box"][0]<=x<=i["box"][2] and i["box"][1]<=y<=i["box"][3]]
+        if I: s.c.call("click",pid=s.pid,window_id=s.win,element_token=min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]))["t"],**({"button":"right"} if b==3 else {}),**({"count":n} if n>1 else {}))
+    def key(s,k): s.c.call("press_key",pid=s.pid,window_id=s.win,key=k)
+    def type(s,t,ms=4): s.c.call("type_text",pid=s.pid,window_id=s.win,text=t)
+    def read_only(s,on): pass          # a program on this computer has no requests that could be held back: some keep what is typed at once
+    def move(s,x,y): pass
+    def close(s,tabs=False): s.over=True; s.c.close()          # the program stays as it is
