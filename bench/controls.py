@@ -37,11 +37,11 @@ def fix(items,apps,mouse=False,hand=False):
         if x["role"]=="input box": r=l+(r-l)*.5          # the text is on the left, an arrow on the right
         out.append({**x,"box":[l,t,r,b]})
     return out
-def judge(items,W,H,cut=False):
+def judge(items,W,H,cut=False,few=5):
     """Why the list cannot be used, or None. Only the harness decides this; the model is not asked."""
     if cut: return "too large to read in time"
     items=[x for x in items if not x.get("far")]
-    if len(items)<5: return "almost no controls"
+    if len(items)<few: return "almost no controls"
     c=collections.Counter(tuple(x["box"][:2]) for x in items)
     if max(c.values())>max(4,.2*len(items)): return "many controls at one position"
     inside=sum(0<=(x["box"][0]+x["box"][2])/2<W and 0<=(x["box"][1]+x["box"][3])/2<H for x in items)
@@ -160,6 +160,7 @@ def cursor(r):
             c=p["caret"]; w="at its start" if c==0 else "at its end" if c>=len(p["text"]) else f'in the middle, after "{p["text"][max(0,c-15):c]}"'; return f'The text cursor is in the paragraph "{short(p["text"])}", {w}.'
 class Controls:
     RETRY=10         # seconds before an app that reports no usable positions is asked again; other reasons may pass at once (a page still loading)
+    FEW=5            # an app with fewer controls than this has not been read properly
     WEB=None         # which controls are listed, if not all
     PARAS=True       # list the paragraphs of a text document; the harness puts the cursor at their start
     DIRECT=True      # use such an app through its own actions instead of falling back to the enlarged screen
@@ -175,7 +176,7 @@ class Controls:
     pages=None; cells=None; grid=None; was={}; end=0; did=""; wrote=""; seen=None; idle=False; mute=False
     def raw(s):
         r=s.ask(f"{s.d.W} {s.d.H}")
-        if s.NEW and (not r or r.get("cut") or len(r["items"])<5): time.sleep(.3); r=s.ask(f"{s.d.W} {s.d.H} 4",6) or r        # the app was busy or still opening
+        if s.NEW and (not r or r.get("cut") or len(r["items"])<s.FEW): time.sleep(.3); r=s.ask(f"{s.d.W} {s.d.H} 4",6) or r        # the app was busy or still opening
         for x in (r or {}).get("items",()):          # how a cell looks is only read while it is selected
             if "looks" in x and s.NEW: s.cells=s.cells or {}; s.cells.setdefault(x["cell"],[x["looks"],None,x["text"]])[1]=x["looks"]
         s.page(r); s.table(r); return r
@@ -253,7 +254,7 @@ class Controls:
         r=s.raw() or {"items":[],"apps":[],"cut":True};
         for x in r["items"] if s.WEB else ():          # half in view: the middle, where a click goes, is not
             if x.get("web") and x["box"] and not x.get("far") and not 0<=(x["box"][1]+x["box"][3])/2<s.d.H: x["far"]="further down" if x["box"][1]>0 else "further up"
-        s.now=r if r["items"] and not r.get("cut") else None; items=fix([x for x in r["items"] if s.WEB is None or s.WEB(x)]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE,s.HAND); s.why=judge(items,s.d.W,s.d.H,r.get("cut")); s.ms=(time.time()-t)*1e3
+        s.now=r if r["items"] and not r.get("cut") else None; items=fix([x for x in r["items"] if s.WEB is None or s.WEB(x)]+([{**x,"name":BOX.get(x["name"],x["name"])} for x in r.get("boxes",()) if x["text"] or not x["name"].startswith("Text Frame")] if s.NEW and not r.get("cut") else []),r["apps"],s.MOUSE,s.HAND); s.why=judge(items,s.d.W,s.d.H,r.get("cut"),s.FEW); s.ms=(time.time()-t)*1e3
         if s.MOUSE:              # whether such an item is selected is known; that it also has the keyboard would only hide it
             for x in items: x["foc"]=x.get("foc") and x["role"] not in("cell","list item")
         if s.why=="many controls at one position" and s.DIRECT and (x:=direct(items)): s.how="direct"; return s.said(write(x,s.d.W,s.d.H),r)
@@ -269,9 +270,9 @@ class Controls:
         return L
     def still(s,quiet=.45,most=3):
         """Wait until the screen has not changed for a moment."""
-        t=q=time.time(); last=s.d.grab().tobytes()
+        t=q=time.time(); last=s.d.mark()
         while time.time()-t<most and time.time()-q<quiet:
-            time.sleep(.03); n=s.d.grab().tobytes()
+            time.sleep(.03); n=s.d.mark()
             if n!=last: last,q=n,time.time()
     def arrived(s,t,again=True,late=False):
         """After typing: is the text where it should be? Letters that a busy app put in the wrong order are replaced in one go."""

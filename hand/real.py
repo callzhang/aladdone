@@ -12,7 +12,7 @@ SENT=(("东西送到了先放前台，别直接送上楼","前台"),("到货请�
 class Claude:
     """One conversation that stays open, so that the page stays open too."""
     def __init__(s,folder,book,model=None,other=None):
-        c={"mcpServers":{"hand":{"command":sys.executable,"args":["-B",str(HERE/"server.py")],"env":{"LLM_API_KEY":"${LLM_API_KEY}","HAND_BOOK":str(book)}}}}; me="browser" if other else "hand"
+        c={"mcpServers":{"hand":{"command":sys.executable,"args":["-B",str(HERE/"server.py")],"env":{"LLM_API_KEY":"${LLM_API_KEY}","HAND_BOOK":str(book),"ALADDONE_BROWSER":"private"}}}}; me="browser" if other else "hand"
         if other: c={"mcpServers":{"browser":{"command":"node","args":[other,"--headless","--isolated","--browser","chrome","--output-dir",str(book.parent/"browser")]}}}
         env={k:v for k,v in os.environ.items() if not k.startswith(("CLAUDECODE","CLAUDE_CODE_"))}
         s.p=subprocess.Popen(["claude","-p","--input-format","stream-json","--output-format","stream-json","--verbose","--strict-mcp-config","--mcp-config",json.dumps(c),"--setting-sources","","--no-session-persistence","--tools","Read,Grep,Glob","--allowedTools","Read,Grep,Glob,mcp__"+me,"--append-system-prompt",ASK%me,"--max-budget-usd","4",*(["--model",model] if model else [])],cwd=folder,env=env,stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.PIPE,text=True)

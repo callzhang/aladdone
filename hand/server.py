@@ -6,11 +6,20 @@ from urllib.parse import urlparse
 import anyio
 from mcp.server.fastmcp import FastMCP
 from hand import Hand, Book, spread
+from live import NoBrowser, wanted
+OWN=wanted()!="private"          # the browser of the user
 H=[None]; B=Book(); ONLY=[False]; AT=[None]
-M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page in its own private browser (no logins, nothing of the user's session), carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job.")
-def close():
-    if H[0]: h,H[0]=H[0],None; h.close()
-atexit.register(close)
+M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page "+("in a window of its own in the user's browser, with the user's logins; it touches no other tab" if OWN else "in its own private browser (no logins, nothing of the user's session)")+", carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job.")
+def close(tabs=True):
+    if H[0]: h,H[0]=H[0],None; h.close(tabs)
+atexit.register(close,False)          # a window in the user's browser stays, with what is filled in
+def begin(url): H[0]=Hand(url,B,live=wanted() if OWN else None)
+def gone():
+    """The user closed the tab or the browser: begin anew next time."""
+    if H[0] and H[0].live and H[0].d.dead: close()
+async def tried(work):
+    try: return await anyio.to_thread.run_sync(work)
+    except NoBrowser as e: return {"error":str(e)}
 @M.tool(name="do")
 async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="")->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
@@ -36,9 +45,10 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
     fill_only=ONLY[0]
     lost=[]
     def work():
+        gone()
         if not H[0]:
             if not url: return {"error":"No page is open yet; give a url."}
-            H[0]=Hand(url,B)
+            begin(url)
         elif url:
             if fill_only and same: lost.extend(H[0].holds())
             H[0].go(url)
@@ -47,17 +57,18 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
         """For a form that was only filled in: what is worth reading, the rest is as asked."""
         if not fill_only or "entered" not in r: return r
         no=[k for k,v in r["entered"].items() if not v]; other={k:f for k,f in r.get("fields",{}).items() if k!=f}
-        return {k:r[k] for k in("state","by","ask","why","program stopped","note","learned from the correction","calls","tokens","secs") if k in r}|{"empty":[x for x in r.get("empty",[]) if not x.endswith(" (required)")]}|({"empty but required: find the value or ask the user":[x[:-11] for x in need]} if (need:=[x for x in r.get("empty",[]) if x.endswith(" (required)")]) else {})|{"entered":f"{len(r['entered'])-len(no)} of {len(r['entered'])}"}|({"not entered":no,"screen":r["screen"]} if no else {})|({"in a field of another name":other} if other else {})|({"the page was loaded afresh because you gave url, and these are empty again; to add to a page leave url out":gone} if (gone:=[x for x in lost if x in {y.removesuffix(" (required)") for y in r.get("empty",[])}]) else {})
-    return json.dumps(short(await anyio.to_thread.run_sync(work)),ensure_ascii=False)
+        return {k:r[k] for k in("state","by","ask","why","program stopped","note","learned from the correction","held back","the page said","calls","tokens","secs") if k in r}|{"empty":[x for x in r.get("empty",[]) if not x.endswith(" (required)")]}|({"empty but required: find the value or ask the user":[x[:-11] for x in need]} if (need:=[x for x in r.get("empty",[]) if x.endswith(" (required)")]) else {})|{"entered":f"{len(r['entered'])-len(no)} of {len(r['entered'])}"}|({"not entered":no,"screen":r["screen"]} if no else {})|({"in a field of another name":other} if other else {})|({"the page was loaded afresh because you gave url, and these are empty again; to add to a page leave url out":gone} if (gone:=[x for x in lost if x in {y.removesuffix(" (required)") for y in r.get("empty",[])}]) else {})
+    return json.dumps(short(await tried(work)),ensure_ascii=False)
 @M.tool(name="look")
 async def look_(url:str)->str:
     """Open a form and read what it asks for, before you collect the data: every field with its name, kind, choices, hint and whether it is required, the tables with their columns, and the other words on the page. Enters nothing. Only in some cases: fields that came up at other times after a certain choice. If the page is open already it is not loaded again and nothing is lost: what the fields hold now is given too."""
     if urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     def work():
+        gone()
         if H[0] and AT[0]!=url: H[0].go(url)
-        elif not H[0]: H[0]=Hand(url,B)
+        elif not H[0]: begin(url)
         AT[0]=url; ONLY[0]=True; return H[0].view()
-    return json.dumps(await anyio.to_thread.run_sync(work),ensure_ascii=False)
+    return json.dumps(await tried(work),ensure_ascii=False)
 @M.tool(name="note")
 async def note_(text:str,replaces:list[int]|None=None,everywhere:bool=False)->str:
     """Keep for the next times how THE USER wants this form filled in: when the user corrects you or says how it is done from now on. `look` gives the notes of a form again, also in other conversations.
@@ -84,6 +95,6 @@ def stop_()->str:
     return "stopping"
 @M.tool(name="close")
 async def close_()->str:
-    """Close the browser of Aladdone."""
+    """Close the browser of Aladdone, or its window in the user's browser with everything that is filled in there and not sent. Not needed at the end of a conversation."""
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
 if __name__=="__main__": M.run()

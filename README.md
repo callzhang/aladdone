@@ -32,6 +32,7 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 - **Learns while it works.** A field filled in correctly twice, or a job done the same way twice, is repeated by a program from then on, with no model and no tokens.
 - **Learns from corrections.** Say "the delivery instructions are in the wrong field" and it remembers. No approval dialogs, no recording step.
 - **Works inside your conversation.** Your assistant keeps the context and finds the data; Aladdone does the typing and clicking. Any model behind an MCP client will do.
+- **Uses your own browser.** It works in a separate window of your default browser, with the logins you already have, and touches no other tab. While a form is filled in, nothing is saved on the server.
 - **Verifies every value.** Each field is read back from the page after it is filled in.
 - **Safe by default.** Submit, send, pay and delete buttons are pressed only if you name them.
 - **Private memory.** Three readable text files on your machine, with field names and your rules, not the values you enter.
@@ -42,10 +43,9 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 
 ## Quick start
 
-Requires Linux, Python 3.12 or newer and [Google Chrome](https://www.google.com/chrome). No desktop needed.
+Requires Python 3.12 or newer and Chrome 144 or newer (or another browser built on it). Tested on Linux; macOS is prepared but not tested yet.
 
 ```bash
-sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 git clone https://github.com/callzhang/aladdone.git
 cd aladdone
 python3 -m venv .venv
@@ -71,6 +71,19 @@ claude mcp add --scope user aladdone -e LLM_API_KEY=none -- "$PWD/.venv/bin/pyth
     }
   }
 }
+```
+
+</details>
+
+Let it use your browser, once: open `chrome://inspect/#remote-debugging` and switch on "Allow remote debugging for this browser instance". Chrome then asks you each time a conversation connects; click "Allow". Aladdone has to run on the same computer as the browser. **This permission covers the whole browser**; Aladdone keeps to its own window, but switch it off again when you do not need it.
+
+<details>
+<summary>On a server without a desktop (Linux)</summary>
+
+Without a desktop, or with `ALADDONE_BROWSER=private`, it starts a fresh browser without logins. That needs:
+
+```bash
+sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 ```
 
 </details>
@@ -114,7 +127,7 @@ You do not call the tools yourself. Say what you want; your assistant picks the 
 | `skills` | lists the jobs it has learned | |
 | `confirm` | marks a learned job as right, or forgets it | `skill`, `good` |
 | `stop` | stops the running job | |
-| `close` | closes the browser | |
+| `close` | closes Aladdone's window, with what is not sent; without it the window stays open for you | |
 
 MCP clients show them with the server's name in front, for example `mcp__aladdone__look` in Claude Code.
 
@@ -127,6 +140,7 @@ Filling in fields that can be told by their names needs no model. For everything
 | `LLM_URL` | address of the API | `http://127.0.0.1:8900/v1` |
 | `LLM_MODEL` | name of the model | `qwen3.8-27b` |
 | `LLM_API_KEY` | key, never written to disk | |
+| `ALADDONE_BROWSER` | `default`: your default browser; `private`: a fresh one without logins (Linux); or the folder with the user data of another browser | `default`, without a desktop `private` |
 | `HAND_BOOK` | where the memory is kept | `~/.local/share/computer-use-hand/skills.json` |
 
 ## How it works
@@ -198,15 +212,17 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 ## Limitations
 
-- Web pages on Linux only; the browser has none of your logins yet.
+- Web pages only. Tested with Chrome on Linux; not yet on macOS, and not on Windows.
+- In your own browser it cannot see into frames that come from another site. A question of the page such as "Really delete?" is answered with no and reported to you.
+- "Nothing is saved while filling in" goes by the names of the requests and covers its own window until the job is done. Pages that save over other channels, such as WebSocket, are not covered.
 - The program knows that a value is in a field, not that it is true. **Look the form over before you submit it.**
 - "Stops before submit" goes by the words on the button, in English and Chinese.
 - Not a general desktop agent: on 60 unseen desktop tasks it solved 48%, the best of the others 72% ([details](docs/experiments.md#results)).
 
 ## Roadmap
 
-- [ ] Use your own logins, with the page read-only until you agree
-- [ ] macOS and Windows
+- [x] Use your own logins, with nothing saved while a form is filled in
+- [ ] Test on macOS; Windows
 - [ ] Trials on real internal systems
 
 ## Contributing

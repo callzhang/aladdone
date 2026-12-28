@@ -64,7 +64,7 @@ async def talk(w,url,shelf,book,look,most=30):
     """One conversation. The user is played by a program: it answers what is asked if the answer is nowhere in the files, looks at the finished form and says how things are done here (habits), which no file tells."""
     log=collections.Counter(); gave={}; asked=[]; trace=[]; hand=[]; missing=dict(w["ask"]); pages=0; habits=dict(w["habits"]); told=[]; first=None; sent=[]
     M=[{"role":"system","content":SYSTEM+"\n\n今天是 "+w["today"]+"。"},*w["history"],{"role":"user","content":w["say"].replace("{url}",url)}]
-    async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(HERE/"server.py")],env={**os.environ,"HAND_BOOK":str(book)}),errlog=open(os.devnull,"w")) as (r,s):
+    async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(HERE/"server.py")],env={**os.environ,"HAND_BOOK":str(book),"ALADDONE_BROWSER":"private"}),errlog=open(os.devnull,"w")) as (r,s):
         async with ClientSession(r,s) as c:
             await c.initialize(); T=OWN+[{"name":t.name,"description":t.description,"parameters":t.inputSchema} for t in (await c.list_tools()).tools if t.name in("look","do","note")]
             while log["calls"]<most:

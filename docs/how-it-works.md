@@ -22,13 +22,13 @@ Aladdone makes three choices:
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-en-dark.svg"><img alt="How Aladdone works" src="img/flow-en-light.svg"></picture>
 
-The agent keeps the background and decides *what* has to be entered. The executor receives one job (goal, values by name, limits), carries it out in a private browser and returns evidence: which value is in which field, which fields are empty, what is on the page.
+The agent keeps the background and decides *what* has to be entered. The executor receives one job (goal, values by name, limits), carries it out in a window of the user's browser or in a private one and returns evidence: which value is in which field, which fields are empty, what is on the page.
 
 ## 3. Method
 
 ### 3.1 The page as a set of named fields
 
-The program reads the page through the accessibility interface of the browser. A form is a map
+The program reads the page through the accessibility interface of the browser, or in the user's own browser with a script that gives the same list from inside the page. A form is a map
 
 > *F* : (role, name) → value
 
@@ -140,7 +140,7 @@ Most of this difference is there from the first form on, because one call fills 
 
 - **A mistake nobody notices is learned like a success.** The program verifies that a value is in a field, not that it is true.
 - Forms, files and user are invented, by the authors of the system; a series has ten forms and there are three series per condition. One local model and one Claude model were tried.
-- Web pages on Linux only, and only controls that the browser reports to the accessibility interface.
+- Web pages only, tested on Linux, and only controls that can be told from the page's structure. All experiments above ran in the private browser; a shorter run in an ordinary open Chrome is in [experiments.md](experiments.md).
 - The check for irreversible actions goes by words. A button with only a picture is not recognised.
 - It is not a general desktop agent: on 60 unseen desktop tasks its control loop solved 48%, OSWorld's Qwen agent 72% ([details](experiments.md#results)). Whether practice closes that gap was not measured.
 

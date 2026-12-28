@@ -32,6 +32,7 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 - **边用边学。** 一栏填对两次，或者一件事用同样的步骤做成两次，以后就由程序重复，不调用模型，不花 token。
 - **从纠正中学。** 说一句“送货要求填错栏了”，它就记住了。不用逐步审批，也不用先录制。
 - **就在你现有的对话里用。** 助手掌握背景、查找数据，Aladdone 负责输入和点击。只要客户端支持 MCP，用什么模型都行。
+- **用你自己的浏览器。** 在你的默认浏览器里单独开一个窗口做事，沿用你已有的登录，不碰其他标签页。填表期间不会往服务器存任何东西。
 - **逐栏核对。** 每一栏填完都从页面上读回来检查。
 - **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。
 - **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称和你说的规则，不存填进去的值。
@@ -42,10 +43,9 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 
 ## 快速开始
 
-需要 Linux、Python 3.12 或更新版本，以及 [Google Chrome](https://www.google.com/chrome)。机器上不需要桌面。
+需要 Python 3.12 或更新版本，以及 Chrome 144 或更新版本（或同内核的浏览器）。在 Linux 上测过；macOS 已做好准备，但还没有测过。
 
 ```bash
-sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 git clone https://github.com/callzhang/aladdone.git
 cd aladdone
 python3 -m venv .venv
@@ -71,6 +71,19 @@ claude mcp add --scope user aladdone -e LLM_API_KEY=none -- "$PWD/.venv/bin/pyth
     }
   }
 }
+```
+
+</details>
+
+让它使用你的浏览器，只需设置一次：打开 `chrome://inspect/#remote-debugging`，勾选“Allow remote debugging for this browser instance”。以后每个对话第一次连接时，Chrome 都会问你，点“Allow”。Aladdone 要和浏览器在同一台电脑上运行。**这个许可针对整个浏览器**；Aladdone 只用自己的窗口，但不用时请把它关掉。
+
+<details>
+<summary>在没有桌面的服务器上（Linux）</summary>
+
+没有桌面，或设了 `ALADDONE_BROWSER=private` 时，它会启动一个没有登录的全新浏览器，需要先安装：
+
+```bash
+sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
 ```
 
 </details>
@@ -114,7 +127,7 @@ python3 hand/office.py --port 8123
 | `skills` | 列出学会的工作 | |
 | `confirm` | 确认学会的做法是对的，或者忘掉它 | `skill`，`good` |
 | `stop` | 停止正在做的事 | |
-| `close` | 关闭浏览器 | |
+| `close` | 关掉 Aladdone 的窗口，没提交的内容也一起关掉；不调用它，窗口会留给你 | |
 
 客户端会在工具名前加上服务的名字，例如在 Claude Code 里是 `mcp__aladdone__look`。
 
@@ -127,6 +140,7 @@ python3 hand/office.py --port 8123
 | `LLM_URL` | 接口地址 | `http://127.0.0.1:8900/v1` |
 | `LLM_MODEL` | 模型名 | `qwen3.8-27b` |
 | `LLM_API_KEY` | 密钥，不会写到磁盘 | |
+| `ALADDONE_BROWSER` | `default`：你的默认浏览器；`private`：没有登录的全新浏览器（Linux）；也可以填另一个浏览器的用户数据文件夹 | `default`，没有桌面时是 `private` |
 | `HAND_BOOK` | 记忆存放位置 | `~/.local/share/computer-use-hand/skills.json` |
 
 ## 工作原理
@@ -198,15 +212,17 @@ python3 hand/office.py --port 8123
 
 ## 限制
 
-- 目前只支持 Linux 上的网页，浏览器里还没有你的登录。
+- 只支持网页。在 Linux 的 Chrome 上测过；macOS 还没测，Windows 还不支持。
+- 用你自己的浏览器时，看不到网页里嵌入的、来自其他网站的框架。网页弹出“确定删除吗？”这类问题时，一律回答“否”并告诉你。
+- “填表期间不保存”是按请求的名称判断的，只管它自己的窗口，到这件事做完为止。通过 WebSocket 等其他通道保存的网页不在此列。
 - 程序能确认值填进了哪一栏，不能确认值本身对不对。**提交前请看一眼。**
 - “提交前停下”靠按钮上的中英文字判断。
 - 不是通用的电脑操控程序：60 个没见过的桌面任务做对 48%，其他程序里最好的是 72%（[详情](docs/experiments.md#results)）。
 
 ## 计划
 
-- [ ] 使用你自己的登录，你同意之前页面只读
-- [ ] 支持 macOS 和 Windows
+- [x] 使用你自己的登录，填表期间不保存任何东西
+- [ ] 在 macOS 上测试；支持 Windows
 - [ ] 在真实的内部系统上试用
 
 ## 参与

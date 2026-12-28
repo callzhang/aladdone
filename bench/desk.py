@@ -2,10 +2,11 @@
 import ctypes as C, base64, io, json, os, shutil, signal, socket, subprocess, tempfile, time, urllib.request
 from PIL import Image
 from websockets.sync.client import connect
-X=C.CDLL("libX11.so.6"); T=C.CDLL("libXtst.so.6")
-X.XOpenDisplay.restype=C.c_void_p; X.XDefaultRootWindow.restype=C.c_ulong; X.XStringToKeysym.restype=C.c_ulong
+try: X=C.CDLL("libX11.so.6"); T=C.CDLL("libXtst.so.6")
+except OSError: X=T=None          # another system: only the user's own browser can be used there (hand/live.py)
+if X: X.XOpenDisplay.restype=C.c_void_p; X.XDefaultRootWindow.restype=C.c_ulong; X.XStringToKeysym.restype=C.c_ulong
 class XI(C.Structure): _fields_=[("w",C.c_int),("h",C.c_int),("xo",C.c_int),("fmt",C.c_int),("data",C.POINTER(C.c_char)),("bo",C.c_int),("u",C.c_int),("bbo",C.c_int),("pad",C.c_int),("depth",C.c_int),("bpl",C.c_int)]
-X.XGetImage.restype=C.POINTER(XI)
+if X: X.XGetImage.restype=C.POINTER(XI)
 class Desk:
     W,H=1280,720
     def __init__(s,url,flags=(),h=720):
@@ -43,6 +44,7 @@ class Desk:
         p=X.XGetImage(s.d,s.root,0,0,s.W,s.H,C.c_ulong(0xFFFFFFFF),2); im=p.contents
         b=C.string_at(im.data,im.bpl*im.h); X.XDestroyImage(p)
         return Image.frombuffer("RGB",(s.W,s.H),b,"raw","BGRX",0,1)
+    def mark(s): return s.grab().tobytes()          # to see whether something has changed
     def move(s,x,y): T.XTestFakeMotionEvent(s.d,-1,int(x),int(y),C.c_ulong(0)); X.XFlush(s.d)
     HOLD=0           # seconds a mouse button stays down; with 0 some LibreOffice buttons do not notice the click
     def button(s,b,down): T.XTestFakeButtonEvent(s.d,b,down,C.c_ulong(0)); X.XFlush(s.d)

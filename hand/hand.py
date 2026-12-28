@@ -150,7 +150,7 @@ def source(n):
 ADD=re.compile(r"^\+|添加|新增|增加|\badd\b",re.I)
 TYPED=("entry","text","spin button","password text")
 class Loop(DeltaLoop):
-    MOST=900; halt=None; trail=(); clear=(); hidden=False; allow=(); stop=False; web=True
+    MOST=900; live=False; halt=None; trail=(); clear=(); hidden=False; allow=(); stop=False; web=True
     def look(s): return s.reader and s.reader.ask(f"look {s.d.W} {s.d.H}") or {}
     def under(s,x,y,r):
         I=[i for i in r.get("items") or [] if not i.get("far") and i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
@@ -216,8 +216,13 @@ class Loop(DeltaLoop):
             if not p: s.covered=name; return f'The field "{name}" is covered by something on the page.' if x else f'The field "{name}" is not on the screen.'
             now=lambda:s.reader.ask(f"now {x['k']}") or {}; all_=[w for w,_ in r.get("web") or []]; words_=lambda:[w for w,_ in s.look().get("web") or []]
             o=next((f[3] for k,f in zip(named(r),r.get("form") or []) if k==(role,name) and len(f)>3),[]); was=[w for w,here in r.get("web") or [] if here]; there=s.where(want) if role=="combo box" and not o else []
-            d.click(*p); time.sleep(.1)
-            if role=="combo box" and not o:
+            if role=="combo box" and o and s.live:          # in the user's browser such a list may open in a window of the system
+                hit=next((c for c in o if c.lower()==str(want).lower()),None)
+                if not hit: return f'"{want}" is not one of the choices of "{name}": '+", ".join(o[:25])+"."
+                want=hit; d.move(*p); s.reader.ask(f"choose {x['k']} {json.dumps(want)}")
+            else: d.click(*p); time.sleep(.1)
+            if role=="combo box" and o and s.live: pass
+            elif role=="combo box" and not o:
                 bad=s.choose(name,want,was,there)
                 if bad: return bad
                 r=s.look(); x=next((y for y in r.get("items") or [] if y["role"]==role and called(y,r)==name),x)
@@ -285,7 +290,7 @@ class Loop(DeltaLoop):
             if not x or not x.get("web") or x.get("pop") or x["role"]=="menu item" or not flat(x["name"]): return super().more(l)
             same=lambda r:[i for i in r.get("items") or [] if i["role"]==x["role"] and i["name"]==x["name"] and i.get("web")]; n=[i["k"] for i in same(s.reader.now)].index(x["k"]); r=s.look(); y=same(r)          # it may have moved since the list was made
             if len(y)<=n: s.fail(f"{h[1]} is no longer there."); return True
-            if x["role"]=="combo box" and not (r["form"][y[n]["f"]]+[[]])[3]: s.fail(f'Do not click {h[1]}. Reply "set {c[1]} VALUE" with the value it should have; the harness opens it and picks the value.'); return True
+            if x["role"]=="combo box" and (s.live or not (r["form"][y[n]["f"]]+[[]])[3]): s.fail(f'Do not click {h[1]}. Reply "set {c[1]} VALUE" with the value it should have; the harness opens it and picks the value.'); return True
             p=s.aim(y[n]) or next((center(b) for b,w in s.where(flat(x["name"])) if w),None) if x["role"]=="list item" else s.aim(y[n])          # a list drawn by the page has its items twice, once unseen
             if not p: s.fail(f"The harness could not reach {h[1]}: something on the page covers it."); s.covered=flat(x["name"]); return True
             n_=n; n=set(form(r)); kept=s.kept; s.act("c",(p[0]/s.d.W*1000,p[1]/s.d.H*1000),h[1])
@@ -367,11 +372,17 @@ for sig in (signal.SIGTERM,signal.SIGKILL):
 shutil.rmtree(home,ignore_errors=True)
 """
 class Hand:
-    """A private desktop with one app or web page. It stays open between jobs."""
-    hold=None
-    def __init__(s,start,book=None,w=1280,h=720,files=(),hold=False):
+    """A private desktop with one app or web page, or with live a window in the browser of the user (see live.py). It stays open between jobs."""
+    hold=None; live=None
+    def __init__(s,start,book=None,w=1280,h=720,files=(),hold=False,live=None):
         """hold: the browser may only read; nothing is sent, saved or changed on the server (see hold.py). It begins open, so that the user can sign in; no job is done before shut()."""
-        s.web=isinstance(start,str); cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection,Translate"]+["about:blank" if hold else start] if s.web else start
+        s.web=isinstance(start,str); s.live=s.web and not hold and (live or s.live)
+        if s.live:
+            from live import Live
+            s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start; s.src=set(); s.guard=None; s.d=Live(start,s.live,w,h)
+            try: s.d.settle(); s.loop("").rest(); return
+            except BaseException: s.close(); raise
+        cmd=[sys.executable,"-I","-c",STEADY,*CH,"--disable-features=PasswordLeakDetection,Translate"]+["about:blank" if hold else start] if s.web else start
         s.d=RealDesk([] if hold else cmd,w,h,[*files,*([("p/Default/Preferences",json.dumps({"credentials_enable_service":False,"search":{"suggest_enabled":False},"translate":{"enabled":False},"profile":{"password_manager_enabled":False,"password_manager_leak_detection":False}}))] if s.web else [])]); s.d.HOLD=.03; s.guard=subprocess.Popen([sys.executable,"-I","-c",GUARD,s.d.tmp,str(s.d.ps[0].pid)],stdin=subprocess.PIPE,stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); s.book=book or Book(); s.L=None; s.busy=threading.Lock(); s.start=start; s.src=set()
         try:
             if hold: s.hold=Hold(s.d.tmp); s.d.spawn([c.replace("~",s.d.tmp) for c in s.hold.command(cmd)]); s.hold.begin(s.d.ps[-1])
@@ -379,11 +390,16 @@ class Hand:
         except BaseException: s.close(); raise
     def loop(s,task):
         from controls import Controls
-        old=s.L; L=s.L=Loop(s.d,"autocheck4",task); L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; L.trail=[]; L.kept={}; L.again=set(); L.odd=set(); L.PACE=.5; L.web=s.web; L.NONCE=random.randrange(256); L.reader=old.reader if old else Controls(s.d); R=L.reader; R.NEW=R.MOUSE=R.HAND=True; R.first=R.last=None; R.pages=R.cells=R.grid=None; R.was={}; R.seen=None; R.WEB=(lambda x:x.get("web") or x.get("pop") or x["role"] in("push button","page tab") and x["name"] in("Back","Reload") or x["role"]=="page tab" and not x["sel"]) if s.web else None; return L
+        old=s.L; L=s.L=Loop(s.d,"autocheck4",task); L.history=[]; L.log=[]; L.shown=[]; L.used=[]; L.reports=[]; L.trail=[]; L.kept={}; L.again=set(); L.odd=set(); L.PACE=.5; L.web=s.web; L.live=bool(s.live); L.NONCE=random.randrange(256); L.reader=old.reader if old else s.reader(Controls); R=L.reader; R.NEW=R.MOUSE=R.HAND=True; R.first=R.last=None; R.pages=R.cells=R.grid=None; R.was={}; R.seen=None; R.WEB=(lambda x:x.get("web") or x.get("pop") or x["role"] in("push button","page tab") and x["name"] in("Back","Reload") or x["role"]=="page tab" and not x["sel"]) if s.web else None; return L
+    def reader(s,Controls):
+        if not s.live: return Controls(s.d)
+        from live import reader; return reader(s.d)
     waiting=None; src=frozenset()          # the sources named for the form that is open
     def go(s,url):
         """Another page in the same window, or the same one afresh."""
-        s.anew=True; s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.src=set(); s.loop("").rest(None,8)
+        s.anew=True
+        if s.live: s.d.open(url); s.waiting=None; s.src=set(); s.loop("").rest(None,8); return
+        s.d.key("ctrl+l"); time.sleep(.1); s.d.type("about:blank"); s.d.key("Return"); time.sleep(.4); s.d.key("ctrl+l"); time.sleep(.1); s.d.type(url); s.d.key("Return"); time.sleep(.4); s.waiting=None; s.src=set(); s.loop("").rest(None,8)
     def view(s):
         """What there is to fill in, read by the program: every field with its kind, hint and choices, whether it is marked as required, and the tables with their columns. Nothing is entered; lists are opened and closed again."""
         s.waiting=None; L=s.loop(""); L.rest(); r=L.look(); must=required(r); N=named(r); out=[]; T={}; C=s.card(r)
@@ -467,7 +483,13 @@ class Hand:
     def do(s,job,limit=120,calls=25):
         if s.hold and (not s.hold.on or s.hold.dead): raise RuntimeError(s.hold.dead or "The browser can still send. Call shut() first.")
         if s.hold: job={**job,"allow":[]}; s.hold.held=[]
-        with s.busy: return s.work(job,limit,calls)
+        with s.busy:
+            if not s.live: return s.work(job,limit,calls)
+            s.d.held=[]; s.d.said=[]; only=(bool(job.get("fill_only")) or bool(job.get("corrects"))) and not job.get("allow")
+            if only: s.d.read_only(True)          # filling in changes nothing on the server, not even by a draft the page saves by itself
+            try: r=s.work(job,limit,calls)
+            finally: only and not s.d.dead and s.d.read_only(False)
+            return {**r,**({"held back":sorted(set(s.d.held))} if s.d.held else {}),**({"the page said":s.d.said} if s.d.said else {})}
     def work(s,job,limit,calls):
         t=time.time(); s.book.fresh(); V=spread(job.get("values") or {}); key=job.get("skill"); L=s.loop(s.task(job,V)); L.allow={plain(x).lower() for x in job.get("allow") or []}; L.until=t+limit; L.values=V; how="model"; note=""; way=key and s.book.ready(key,V); done=False; right=bool(job.get("corrects")); only=bool(job.get("fill_only")) or right; L.clear={k for k,v in V.items() if right and not flat(v)}; direct=False
         why=None; dead=False; i=0; me=[job["goal"],key,V]; p=s.waiting; s.waiting=None; s.told=[]
@@ -588,16 +610,17 @@ class Hand:
                     x,r=s.find(role,name,L)
                     if not x: return i,f'There is no single {role} "{name}" on this page.'
                 if risky(name) and plain(name).lower() not in L.allow: L.halt=name; return i,"needs an OK"
-                L.kept={}; L.trail=[*L.trail,{"press":[role,name],"web":s.web,"form":form(r),"page":page(r),"there":[]}]; b=d.grab().tobytes(); w=page(r); p=x and L.aim(x)
+                L.kept={}; L.trail=[*L.trail,{"press":[role,name],"web":s.web,"form":form(r),"page":page(r),"there":[]}]; b=d.mark(); w=page(r); p=x and L.aim(x)
                 if x and not p: L.trail=L.trail[:-1]; L.covered=name; return i,f'"{name}" is covered by something on the page.'
                 d.click(*p) if x else d.key("Return"); s.told.append(f'pressed {role} "{name}"')
                 r=L.rest((w,form(r)),4) if s.web else s.d.answers(b,2.5) and L.look()
-                if page(r)==w and (s.web or d.grab().tobytes()==b):
+                if page(r)==w and (s.web or d.mark()==b):
                     if role in("push button","button"): return -1,f'"{name}" was pressed and the page did not change.'          # that is the result; pressing again could do it twice
         return len(steps),None
     def stop(s):
         if s.L: s.L.stop=True; s.L.until=0
-    def close(s):
+    def close(s,tabs=True):
+        if s.live: return s.d.close(tabs)
         try: s.L and s.L.reader and s.L.reader.close()
         finally: s.hold and s.hold.close(); s.d.close(); s.guard.stdin.close(); s.guard.wait()
 

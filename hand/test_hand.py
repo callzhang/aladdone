@@ -1,4 +1,5 @@
-"""Checks for the hand (no GPU): scripted replies on the practice site. Run: python test_hand.py [name ...]"""
+"""Checks for the hand (no GPU): scripted replies on the practice site. Run: python test_hand.py [name ...]
+TEST_BROWSER=FOLDER runs them in the browser that is open with this folder of user data, in place of private ones; see live.py."""
 import json, os, re, sys, tempfile, traceback
 from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
@@ -44,7 +45,8 @@ def once():
     """The same data are never sent twice; after a correction the button may be pressed again. Choices of an open list can be clicked."""
     with At(new(),bug="date") as t: r=t.do(job(A),go,fields(A),save,go,fields(A),save); assert r["state"]=="done" and "second time" in r["note"] and len(t.o.orders)==7 and all(r["entered"].values()),r
     with At(new()) as t: r=t.do(job(A),go,lambda L:fields({**A,"delivery date":"4 March"})(L),save,"scroll up 20\n",fields(A),"scroll down 20\n",save); assert r["state"]=="done" and "note" not in r and len(t.o.orders)==7 and right(t.o,A),r
-    with At(new()) as t: r=t.do(job(A),go,lambda L:f"c {nid(L,'drop-down \"Customer')}\n",lambda L:f"c {nid(L,'Alder & Finch')}\n",lambda L:"".join(l+"\n" for l in fields(A)(L).splitlines()[1:]),save); assert r["state"]=="done" and right(t.o,A),r
+    open_=lambda L:f"c {nid(L,'Alder & Finch')}\n" if not Hand.live else (lambda n:f"set {n} Alder & Finch\n")(nid(L,'drop-down "Customer'))          # in the user's browser the list is not opened, the model is told to set it
+    with At(new()) as t: r=t.do(job(A),go,lambda L:f"c {nid(L,'drop-down \"Customer')}\n",open_,lambda L:"".join(l+"\n" for l in fields(A)(L).splitlines()[1:]),save); assert r["state"]=="done" and right(t.o,A),r
 def asks():
     """A step that cannot be undone waits for an OK, by mouse, by keyboard and from memory."""
     v={"what for":"Train to Turin","amount":"62.50","category":"Travel"}; j=lambda **k:{"goal":"Hand in this expense.","values":v,"skill":"expense",**k}; f=lambda L:"".join(f"set {nid(L,n)} {v[k]}\n" for k,n in (("what for","What for"),("amount","Amount"),("category","Category"))); x=lambda L:f"c {nid(L,'link \"Expenses\"')}\n"; b=new()
@@ -61,7 +63,7 @@ def lent():
     import anyio; from mcp import ClientSession, StdioServerParameters; from mcp.client.stdio import stdio_client
     b=new(); b.learn("create order",[{"press":["link","New order"]},{"set":{"combo box|Customer":"{customer}","combo box|Item":"{item}","entry|Quantity":"{quantity}","entry|Delivery date (YYYY-MM-DD)":"{delivery date}","check box|Express delivery (15.00 EUR)":"{express delivery}","entry|Note for the warehouse":"{note}"}},{"press":["push button","Save order"]}],A,True); o=Office()
     async def talk():
-        async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(Path(__file__).parent/"server.py")],env={**os.environ,"HAND_BOOK":str(b.path)})) as (r,w):
+        async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(Path(__file__).parent/"server.py")],env={**os.environ,"HAND_BOOK":str(b.path),"ALADDONE_BROWSER":Hand.live or "private"})) as (r,w):
             async with ClientSession(r,w) as c:
                 await c.initialize(); q=lambda n,**a:c.call_tool(n,a); text=lambda x:x.content[0].text
                 assert "create order" in text(await q("skills")); assert "Only http" in text(await q("do",goal="x",url="file:///etc/passwd")); assert "Nothing was done" in text(await q("do",goal="fill it in",url=o.url,fill_only=True))
@@ -230,11 +232,43 @@ def corrects():
     def four(h,o):
         r=job(h,"放前台"); time.sleep(.3); assert r["by"]=="program" and r["state"]=="done" and (o.held().get("采购理由") or "",o.held()["备注"])==("","放前台"),(r,o.held()); C=next(v for k,v in h.view().items() if k.startswith("the user corrected")); assert len(C)==4 and C[0]["belongs into"]=="备注" and C[1]["what"]==["the full name is needed"],C
     on(four); t=b.path.read_text()+b.path.with_name("forms.json").read_text(); assert not any(x in t for x in ("周五前送","大屏幕","放前台","青石")),t
-ALL=[reads,judge,notes,corrects,approval,held,learns,once,faults,asks,lent,covered,left]
+Hand.live=os.environ.get("TEST_BROWSER"); PRIVATE=() if not Hand.live else (held,left)          # these two are about the private browser itself
+def own():
+    """The user's browser: their login is there, nothing is saved while a form is filled in, a question of the page is answered with no, other tabs are left alone, the window stays for the user."""
+    import live, subprocess, signal, time, threading
+    from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+    got=[]
+    class Site(BaseHTTPRequestHandler):
+        def log_message(s,*a): pass
+        def do_POST(s): s.rfile.read(int(s.headers.get("content-length",0))); got.append(s.path); s.send_response(200); s.end_headers()
+        def do_GET(s):
+            who="ada" if "who=ada" in s.headers.get("cookie","") else ""; s.send_response(200); s.send_header("content-type","text/html; charset=utf-8"); s.path=="/login" and s.send_header("set-cookie","who=ada; max-age=9999"); s.end_headers()
+            s.wfile.write(({"/form":f"<title>Form</title><h1>Hello {who or 'stranger'}</h1><label>Name <input id=n onchange=\"fetch('/save',{{method:'POST',body:this.value}})\"></label><p><label>City <select id=c><option>Choose<option>Oslo<option>Porto</select></label><p><iframe srcdoc='<label>Inside <input></label>' height=60></iframe><p><button onclick=\"document.title=confirm('Really clear it?')?'cleared':'kept'\">Clear</button> <a href=/more target=_blank>More</a>","/more":"<title>More</title><h1>Second page</h1><label>Remark <input></label>"}.get(s.path,"<title>Mine</title>private words")).encode())
+    w=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=w.serve_forever,daemon=True).start(); u=f"http://127.0.0.1:{w.server_port}"; d=tempfile.mkdtemp(prefix="hand-")
+    try: live.Live("about:blank",d); raise AssertionError("connected to nothing")
+    except live.NoBrowser as e: assert "chrome://inspect" in str(e)
+    p=subprocess.Popen(["xvfb-run","-a","google-chrome",f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic",u+"/login"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); h=None
+    def play(h,*R): h.__class__=type("H",(Hand,),{"loop":lambda h,t:setattr(l:=Hand.loop(h,t),"ask",lambda p,n,f=say(*R):f(l,p,n)) or l})
+    tabs=lambda h:sorted((t["title"],t["url"]) for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["type"]=="page")
+    try:
+        for _ in range(150):
+            if (Path(d)/"DevToolsActivePort").exists(): break
+            time.sleep(.2)
+        time.sleep(1); h=Hand(u+"/form",new(),live=d); v=h.view(); assert "Hello ada" in v["text"] and [f["name"] for f in v["fields"]]==["Name","City","Inside"] and v["fields"][1]["choices"]==["Choose","Oslo","Porto"],v
+        r=h.do({"goal":"Fill it in.","values":{"Name":"张三","City":"Oslo","Inside":"x"},"fill_only":True}); assert r["by"]=="program" and r["state"]=="done" and all(r["entered"].values()) and not got and r["held back"]==[f"POST {u[7:]}/save"],(r,got)
+        play(h,lambda L:f"c {nid(L,'Clear')}\n"); r=h.do({"goal":"Press Clear.","values":{}}); assert "Really clear it?" in r["the page said"][0] and r["title"]=="kept",r
+        play(h,lambda L:f"c {nid(L,'More')}\n",lambda L:f"set {nid(L,'Remark')} seen\n"); r=h.do({"goal":"Open More and write a remark.","values":{"remark":"seen"}}); assert r["title"]=="More" and r["entered"]=={"remark":True},r
+        h.go(u+"/form"); h.do({"goal":"Fill it in.","values":{"Name":"Bo"},"fill_only":True}); T=tabs(h); assert ("Mine",u+"/login") in T,T; h.close(False)
+        h=Hand(u+"/form",new(),live=d); assert ("Mine",u+"/login") in tabs(h) and len(tabs(h))==len(T)+1,(T,tabs(h))          # what was filled in before is still open
+        t=next(t["targetId"] for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["targetId"]==h.d.tab); h.d.send("Target.closeTarget",None,targetId=t); time.sleep(.6); assert h.d.dead,"closing the window went unnoticed"
+    finally: h and h.close(); os.killpg(p.pid,signal.SIGTERM); p.wait(); w.shutdown(); import shutil; shutil.rmtree(d,ignore_errors=True)
+if os.environ.get("TEST_BROWSER"):          # the practice form shows its judge what it holds by saving a draft, which is refused in the user's browser
+    import live; may_=live.may; live.may=lambda m,u:u.endswith("/draft") or may_(m,u)
+ALL=[reads,judge,notes,corrects,approval,held,learns,once,faults,asks,lent,covered,left,own]
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception: return f.__name__,"FAILED",traceback.format_exc()[-2600:]
 if __name__=="__main__":
-    with ThreadPoolExecutor(4) as ex: R=list(ex.map(run,[f for f in ALL if not sys.argv[1:] or f.__name__ in sys.argv[1:]]))
+    with ThreadPoolExecutor(4) as ex: R=list(ex.map(run,[f for f in ALL if f not in PRIVATE and (not sys.argv[1:] or f.__name__ in sys.argv[1:])]))
     for n,s,x in R: print("==",n,s,x or "")
     bad=any(s!="ok" for _,s,_ in R); print("SOME FAILED" if bad else "all checks passed"); sys.exit(bad)
