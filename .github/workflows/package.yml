@@ -41,6 +41,23 @@ jobs:
           D="$RUNNER_TEMP/chrome"; mkdir "$D"; "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --user-data-dir="$D" --remote-debugging-port=0 --no-first-run --no-default-browser-check --use-mock-keychain about:blank >/dev/null 2>&1 &
           for i in $(seq 60); do [ -f "$D/DevToolsActivePort" ] && break; sleep .5; done
           cd hand && TEST_BROWSER="$D" APPROVAL_LIB="$PWD/../lib" python test_hand.py ${{ matrix.part }}
+  permission:
+    needs: program
+    if: ${{ !cancelled() }}
+    runs-on: macos-15
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - run: pip install -q -r requirements.txt && brew install -q coreutils
+      - uses: actions/download-artifact@v4
+        with: { name: program-macos-15, path: dist }
+      - name: The default browser, with Chrome's question
+        run: chmod +x dist/aladdone-*; DEFAULT=1 bash pack/permission.sh "$PWD/$(ls dist/aladdone-*)"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with: { name: shots, path: shots }
   bundle:
     needs: program
     runs-on: ubuntu-latest

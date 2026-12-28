@@ -1,5 +1,5 @@
 """Uses the finished program like a conversation does, on the practice site, in a Chrome that is open: python check.py COMMAND [ARGUMENT ...]
-With DEFAULT=1 in the default browser with its own user data, where Chrome asks for permission; something else has to click "Allow" (see allow.applescript)."""
+With DEFAULT=1 in the default browser with its own user data, where Chrome asks for permission; something else has to click "Allow" (see permission.sh)."""
 import json, os, shutil, subprocess, sys, tempfile, time
 from pathlib import Path
 import anyio

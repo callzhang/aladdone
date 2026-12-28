@@ -1,0 +1,8 @@
+{
+  "name": "aladdone",
+  "description": "Aladdone, for Claude Code",
+  "owner": { "name": "The Aladdone authors" },
+  "plugins": [
+    { "name": "aladdone", "source": "./plugin", "description": "Fills in web forms, works through web pages and tests web apps in your own browser, and learns from repeats and corrections." }
+  ]
+}

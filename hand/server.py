@@ -5,7 +5,7 @@ for k in("LLM_URL","LLM_MODEL","LLM_API_KEY"):          # a setting that the use
     if os.environ.get(k,"").startswith("${"): del os.environ[k]
 from typing import Any
 from urllib.parse import urlparse
-import anyio
+import anyio, httpx
 from mcp.server.fastmcp import FastMCP
 from hand import Hand, Book, spread
 from live import NoBrowser, wanted
@@ -22,6 +22,8 @@ def gone():
 async def tried(work):
     try: return await anyio.to_thread.run_sync(work)
     except NoBrowser as e: return {"error":str(e)}
+    except httpx.TransportError as e:
+        no=not os.environ.get("LLM_URL"); return {"error":("No model is set up. " if no else f"The model at LLM_URL does not answer ({type(e).__name__}). ")+"Aladdone needs one to press buttons and to carry out tests; filling in the fields of a form (fill_only) works without. What was filled in is still there. The user sets the model address in the settings of the plugin, or as LLM_URL."}
 @M.tool(name="do")
 async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="")->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
@@ -106,4 +108,5 @@ if __name__=="__main__":
     elif sys.argv[1:]==["practice"]:          # the practice site, to try it out
         import threading; from office import Office
         print(Office(port=8123).url+"#new",flush=True); threading.Event().wait()
-    else: M.run()
+    else:
+        M.run(); sys.stdout=open(os.devnull,"w")          # the connector has closed the real one; the packed program writes to it once more at the end
