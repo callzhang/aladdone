@@ -15,6 +15,14 @@ HOW="open chrome://inspect/#remote-debugging in it, switch on \"Allow remote deb
 KNOWN={"com.google.chrome":("Google/Chrome","google-chrome","Google/Chrome"),"com.microsoft.edgemac":("Microsoft Edge","microsoft-edge","Microsoft/Edge"),"com.brave.browser":("BraveSoftware/Brave-Browser","BraveSoftware/Brave-Browser","BraveSoftware/Brave-Browser"),"org.chromium.chromium":("Chromium","chromium","Chromium")}
 LINUX={"chrome":"com.google.chrome","edge":"com.microsoft.edgemac","brave":"com.brave.browser","chromium":"org.chromium.chromium"}
 class NoBrowser(RuntimeError): pass
+SHOWN=[]
+def show():
+    """macOS: opens the page with the switch in the default browser, once; the user turns it on. Elsewhere browsers do not take this address from outside."""
+    if sys.platform!="darwin" or SHOWN: return bool(SHOWN)
+    try: ok=subprocess.run(["open","-b",default(),"chrome://inspect/#remote-debugging"],capture_output=True,timeout=10).returncode==0
+    except (OSError,subprocess.TimeoutExpired): ok=False
+    if ok: SHOWN.append(1)
+    return ok
 def default():
     """What the system opens links with, as a name of KNOWN if it is one of them."""
     if sys.platform=="darwin":
@@ -47,7 +55,7 @@ class Live:
         s.W,s.H=w,h; s.n=0; s.wait={}; s.lock=threading.Lock(); s.sid=None; s.tab=None; s.mine=[]; s.world=None; s.dead=None; s.said=[]; s.reading=False; s.held=[]; s.opened=queue.Queue(); s.at=(0,0); s.over=False
         d=folder(which); f=d/"DevToolsActivePort"
         try: port,path=f.read_text().split()[:2]; port=int(port)
-        except (OSError,ValueError): raise NoBrowser(f"The browser does not allow programs to connect yet: {HOW}. (No connection was found in {d}.)") from None
+        except (OSError,ValueError): raise NoBrowser("The browser does not allow programs to connect yet. "+("The page with the switch has just been opened in it: ask the user to turn on \"Allow remote debugging for this browser instance\" there, then try again. Chrome will then ask once more, the user clicks Allow." if which=="default" and show() else f"To change that: {HOW}.")+f" (No connection was found in {d}.)") from None
         try: s.ws=connect(f"ws://127.0.0.1:{port}{path}",max_size=None,open_timeout=90,ping_interval=None,compression=None,proxy=None)          # the user is asked in the browser and needs time to answer
         except Exception as e: raise NoBrowser(f"The browser did not let Aladdone connect ({type(e).__name__}). It has to be running; if it asks whether to allow remote debugging, the user has to agree. Otherwise {HOW}.") from None
         threading.Thread(target=s.listen,daemon=True).start()

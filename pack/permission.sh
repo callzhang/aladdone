@@ -1,25 +1,38 @@
 #!/bin/bash
 # macOS only, for a test machine: Chrome is the default browser with its ordinary user data; the switch is turned on and the question answered by script, like a person would.
-# usage: permission.sh COMMAND [ARGUMENT ...]      pictures go to ./shots
+# usage: DEFAULT=1 permission.sh COMMAND [ARGUMENT ...]      pictures go to ./shots
 set -u; mkdir -p shots; D="$HOME/Library/Application Support/Google/Chrome"; P="$HOME/Library/Preferences/com.apple.LaunchServices/com.apple.launchservices.secure"
+t(){ perl -e 'alarm shift; exec @ARGV or exit 127' "$@"; }          # a time limit for every step: some wait for a question that nobody sees
+shot(){ t 8 screencapture -x "shots/$1.png" || echo "no picture $1"; }
+say(){ echo "$(date +%T) $*"; }
+start(){ "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --no-first-run --no-default-browser-check --use-mock-keychain >/dev/null 2>&1 & sleep 8; }
 defaults write "$P" LSHandlers -array-add '{LSHandlerURLScheme=https;LSHandlerRoleAll="com.google.chrome";}'; sleep 1
-echo "== before Chrome allows it"; python pack/check.py "$@" 2>&1 | grep -E "^look|NoBrowser|error" | head -3 | cut -c1-400      # DEFAULT=1 is set by the caller
-open -a "Google Chrome" --args --no-first-run --no-default-browser-check --use-mock-keychain; sleep 6; screencapture -x shots/1.png
-open -a "Google Chrome" "chrome://inspect/#remote-debugging"; sleep 4; screencapture -x shots/2-opened-with-open.png
-osascript -e 'tell application "Google Chrome" to get URL of active tab of front window' || true
-osascript -e 'tell application "Google Chrome" to set URL of active tab of front window to "chrome://inspect/#remote-debugging"' || true; sleep 4; screencapture -x shots/3-page.png
-cat > look.applescript <<'A'
+say "Chrome starts"; start
+say "before Chrome allows it"; t 60 python pack/check.py "$@" 2>&1 | grep -E "^look" | cut -c1-420; sleep 3; shot 1
+cat > click.applescript <<'A'
 on run argv
  set want to item 1 of argv
  tell application "System Events" to tell process "Google Chrome"
-  set frontmost to true
-  repeat 60 times
+  repeat 30 times
    repeat with w in windows
-    repeat with e in (entire contents of w)
+    set all to {}
+    try
+     set all to entire contents of w
+    end try
+    repeat with e in all
      try
-      if (class of e is button or class of e is checkbox) and ((title of e as text) starts with want or (description of e as text) starts with want or (name of e as text) starts with want) then
-       click e
-       return "clicked " & want
+      set n to ""
+      if role of e is in {"AXButton", "AXCheckBox"} then
+       try
+        set n to n & (name of e as text)
+       end try
+       try
+        set n to n & "|" & (description of e as text)
+       end try
+       if n starts with want or n contains ("|" & want) then
+        click e
+        return "clicked: " & n
+       end if
       end if
      end try
     end repeat
@@ -30,13 +43,13 @@ on run argv
  return "not found: " & want
 end run
 A
-osascript -e 'tell application "System Events" to tell process "Google Chrome" to set value of attribute "AXManualAccessibility" to true' 2>&1 | head -1
-osascript look.applescript "Allow remote debugging" & W=$!; for i in $(seq 50); do kill -0 $W 2>/dev/null || break; sleep 1; done; kill $W 2>/dev/null; sleep 1
-screencapture -x shots/4-switch.png; ls "$D/DevToolsActivePort" || { echo "the switch was not turned on by script; turned on in the settings file"; osascript -e 'quit app "Google Chrome"'; sleep 4
+say "switch: $(t 40 osascript click.applescript "Allow remote debugging" 2>&1)"; sleep 1; shot 4
+if [ ! -f "$D/DevToolsActivePort" ]; then
+ say "not turned on by a click; turned on in the settings file"; t 10 osascript -e 'quit app "Google Chrome"' || pkill -x "Google Chrome"; sleep 5
  python - "$D/Local State" <<'Y'
 import json,sys; p=sys.argv[1]; d=json.load(open(p)); d.setdefault("devtools",{}).setdefault("remote_debugging",{})["user-enabled"]=True; json.dump(d,open(p,"w"))
 Y
- open -a "Google Chrome" --args --no-first-run --no-default-browser-check --use-mock-keychain; sleep 6; }
-ls "$D/DevToolsActivePort"
-(sleep 6; screencapture -x shots/5-question.png; osascript look.applescript "Allow"; sleep 1; screencapture -x shots/6-after.png) &
-echo "== with the question"; timeout 100 python pack/check.py "$@" 2>&1 | grep -v "INFO\|Request" | cut -c1-500 | tail -8; R=${PIPESTATUS[0]}; screencapture -x shots/7-end.png; wait; exit $R
+ start; fi
+ls -la "$D/DevToolsActivePort"
+(sleep 8; shot 5; say "question: $(t 50 osascript click.applescript "Allow" 2>&1)"; sleep 1; shot 6) & W=$!
+say "with the question"; t 110 python pack/check.py "$@" > check.log 2>&1; R=$?; grep -v "INFO\|Request" check.log | cut -c1-400 | tail -8; shot 7; wait $W; pkill -x "Google Chrome"; say "end $R"; exit $R

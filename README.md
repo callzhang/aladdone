@@ -51,13 +51,13 @@ You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrom
 claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-**2. Let it use your browser, once.** Open `chrome://inspect/#remote-debugging` in Chrome and switch on "Allow remote debugging for this browser instance".
-
-**3. Try it.** Say in a new conversation:
+**2. Try it.** Say in a new conversation:
 
 > Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
-Chrome asks whether to allow the connection: click "Allow". A window opens, the form is filled in and left there for you to check. The practice form comes with the package and is served on your computer only.
+**3. Let it use your browser, once.** The first time, Chrome does not let it in yet. On macOS it opens the page with the switch for you; on Linux open `chrome://inspect/#remote-debugging` yourself. Turn on "Allow remote debugging for this browser instance", tell your assistant to go on, and click "Allow" when Chrome asks.
+
+A window opens, the form is filled in and left there for you to check. The practice form comes with the package and is served on your computer only.
 
 Chrome asks again in each new conversation. **Its permission covers the whole browser**; Aladdone keeps to its own window, but switch it off again when you do not need it. Aladdone has to run on the computer the browser is on.
 
@@ -198,7 +198,7 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 ## Limitations
 
-- Web pages only. Tested with Chrome on Linux; not yet on macOS, and not on Windows.
+- Web pages only, in Chrome on macOS 15 (Apple and Intel chips) and Linux. Other browsers built on Chrome are untested; Windows is not supported. The jobs under Benchmarks were run on Linux.
 - In your own browser it cannot see into frames that come from another site. A question of the page such as "Really delete?" is answered with no and reported to you.
 - "Nothing is saved while filling in" goes by the names of the requests and covers its own window until the job is done. Pages that save over other channels, such as WebSocket, are not covered.
 - The program knows that a value is in a field, not that it is true. **Look the form over before you submit it.**

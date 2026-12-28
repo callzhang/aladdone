@@ -51,13 +51,13 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-**2. 允许它使用你的浏览器，只需一次。** 在 Chrome 里打开 `chrome://inspect/#remote-debugging`，勾选“Allow remote debugging for this browser instance”。
-
-**3. 试一下。** 新开一个对话，说：
+**2. 试一下。** 新开一个对话，说：
 
 > 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 
-Chrome 会问是否允许连接，点“Allow”。它会新开一个窗口，填好表，留在那里给你检查。练习表就在安装包里，只在你的电脑上运行。
+**3. 允许它使用你的浏览器，只需一次。** 第一次用时 Chrome 还不让它连。在 macOS 上，它会替你打开那个开关所在的页面；在 Linux 上请自己打开 `chrome://inspect/#remote-debugging`。勾选“Allow remote debugging for this browser instance”，让助手继续，Chrome 询问时点“Allow”。
+
+它会新开一个窗口，填好表，留在那里给你检查。练习表就在安装包里，只在你的电脑上运行。
 
 每个新对话 Chrome 都会再问一次。**这个许可针对整个浏览器**；Aladdone 只用自己的窗口，但不用时请把它关掉。Aladdone 要和浏览器在同一台电脑上运行。
 
@@ -198,7 +198,7 @@ claude plugin install aladdone --marketplace callzhang/aladdone --config llm_url
 
 ## 限制
 
-- 只支持网页。在 Linux 的 Chrome 上测过；macOS 还没测，Windows 还不支持。
+- 只支持网页，在 macOS 15（Apple 芯片和 Intel）和 Linux 的 Chrome 上测过。同内核的其他浏览器没测过，Windows 还不支持。“实测”一节的数据都是在 Linux 上跑的。
 - 用你自己的浏览器时，看不到网页里嵌入的、来自其他网站的框架。网页弹出“确定删除吗？”这类问题时，一律回答“否”并告诉你。
 - “填表期间不保存”是按请求的名称判断的，只管它自己的窗口，到这件事做完为止。通过 WebSocket 等其他通道保存的网页不在此列。
 - 程序能确认值填进了哪一栏，不能确认值本身对不对。**提交前请看一眼。**

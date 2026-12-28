@@ -2,7 +2,11 @@
 python office.py [--port 0] [--bug total|dead|lost|filter|date|limit]     /state gives the data as JSON, for the judge only.
 Bugs: total (express fee is not added), dead (Save does nothing), lost (the note is not stored), filter (the status filter also shows Held orders), date (the day is stored one too early), limit (expenses over 500 need no approval)."""
 import argparse, copy, datetime, json, threading
+import socketserver
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+class Server(ThreadingHTTPServer):
+    """Without the lookup of the computer's name: on macOS it takes half a minute and makes the system ask whether the program may look for devices in the network."""
+    def server_bind(s): socketserver.TCPServer.server_bind(s); s.server_name,s.server_port=s.server_address[:2]
 CUSTOMERS=[["Alder & Finch","Lisbon"],["Brightwater Foods","Oslo"],["Copperline Tools","Turin"],["Dovetail Interiors","Ghent"],["Elmstead Labs","Porto"],["Foxglove Print","Bergen"]]
 ITEMS={"Desk lamp":24.5,"Office chair":139.0,"Monitor arm":62.0,"Standing desk":410.0,"Whiteboard":88.0}
 ORDERS=[["O-2101","Alder & Finch","Desk lamp",4,"2027-01-12","",False,"Open"],["O-2102","Copperline Tools","Whiteboard",2,"2027-01-15","",True,"Shipped"],["O-2103","Brightwater Foods","Office chair",6,"2027-01-18","call first",False,"Held"],["O-2104","Elmstead Labs","Monitor arm",3,"2027-01-20","",False,"Open"],["O-2105","Foxglove Print","Desk lamp",10,"2027-01-21","",False,"Shipped"],["O-2106","Dovetail Interiors","Standing desk",1,"2027-01-25","",True,"Held"]]
@@ -33,7 +37,7 @@ class Office:
             def send(s,b,t="application/json"): b=b if isinstance(b,bytes) else json.dumps(b).encode(); s.send_response(200); s.send_header("Content-Type",t+"; charset=utf-8"); s.send_header("Content-Length",str(len(b))); s.send_header("Cache-Control","no-store"); s.end_headers(); s.wfile.write(b)
             def do_GET(s): s.send(PAGE.encode(),"text/html") if s.path=="/" else s.send(me.state()) if s.path in("/state","/data") else s.send(b"","text/plain")
             def do_POST(s): b=json.loads(s.rfile.read(int(s.headers["Content-Length"]))); s.send(me.act(s.path[1:],b))
-        s.http=ThreadingHTTPServer(("127.0.0.1",port),H); s.url=f"http://127.0.0.1:{s.http.server_port}/"; threading.Thread(target=s.http.serve_forever,daemon=True).start()
+        s.http=Server(("127.0.0.1",port),H); s.url=f"http://127.0.0.1:{s.http.server_port}/"; threading.Thread(target=s.http.serve_forever,daemon=True).start()
     def state(s): return {"orders":s.orders,"customers":[dict(zip(("name","city"),c)) for c in CUSTOMERS],"items":ITEMS,"expenses":s.expenses,"bug":s.bug,"look":s.look}
     def act(s,what,b):
         with s.lock:
