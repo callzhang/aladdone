@@ -36,7 +36,11 @@ class Driver:
         return r["result"]
     def call(s,tool,**a):
         """What the tool says: its data, or an error with its reason."""
-        r=s.ask("tools/call",name=tool,arguments=a); t="\n".join(c.get("text","") for c in r.get("content") or []); d=r.get("structuredContent") or {}
+        for i in range(20):          # just after its start it may still be finding out what it is allowed to do; nothing was done then
+            r=s.ask("tools/call",name=tool,arguments=a); t="\n".join(c.get("text","") for c in r.get("content") or []); d=r.get("structuredContent") or {}
+            if not r.get("isError") or "permissions_pending" not in t+json.dumps(d): break
+            time.sleep(.5)
+        else: raise NoApp("Cua Driver is not allowed to operate other programs yet. The user allows it in System Settings, Privacy & Security, Accessibility (CuaDriver), or runs: cua-driver permissions grant")
         return {**d,"ok":not r.get("isError"),"says":t}
     def close(s): s.p.stdin.close(); s.p.terminate()
 class App(Live):
