@@ -23,12 +23,12 @@ jobs:
         run: python pack/check.py "$PWD/$(ls dist/aladdone-*)"
         timeout-minutes: 4
       - name: The default browser, with Chrome's question
-        if: matrix.os == 'macos-15'
+        if: runner.os == 'macOS'
         run: brew install -q coreutils; DEFAULT=1 bash pack/permission.sh "$PWD/$(ls dist/aladdone-*)"
         timeout-minutes: 7
       - uses: actions/upload-artifact@v4
-        if: always() && matrix.os == 'macos-15'
-        with: { name: shots, path: shots }
+        if: always() && runner.os == 'macOS'
+        with: { name: "shots-${{ matrix.os }}", path: shots }
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "program-${{ matrix.os }}", path: dist/aladdone-*, if-no-files-found: error }
