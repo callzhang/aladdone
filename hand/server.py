@@ -10,8 +10,8 @@ from mcp.server.fastmcp import FastMCP
 from hand import Hand, Book, spread
 from live import NoBrowser, wanted
 OWN=wanted()!="private"          # the browser of the user
-H=[None]; B=Book(); ONLY=[False]; AT=[None]
-M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page "+("in a window of its own in the user's browser, with the user's logins; it touches no other tab" if OWN else "in its own private browser (no logins, nothing of the user's session)")+", carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job.")
+H=[None]; B=Book(); ONLY=[False]; AT=[None]; PRACTICE=[]
+M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page "+("in a window of its own in the user's browser, with the user's logins; it touches no other tab" if OWN else "in its own private browser (no logins, nothing of the user's session)")+", carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job. To try it out, the url \"practice\" opens a practice order form that comes with it (customers such as Elmstead Labs, items such as Office chair)."+(" The first call of a conversation makes the browser ask the user whether to allow remote debugging: tell the user beforehand to click Allow." if OWN else ""))
 def close(tabs=True):
     if H[0]: h,H[0]=H[0],None; h.close(tabs)
 atexit.register(close,False)          # a window in the user's browser stays, with what is filled in
@@ -19,6 +19,11 @@ def begin(url): H[0]=Hand(url,B,live=wanted() if OWN else None)
 def gone():
     """The user closed the tab or the browser: begin anew next time."""
     if H[0] and H[0].live and H[0].d.dead: close()
+def site(url):
+    """"practice" stands for a practice form that comes with the program: a make-believe office, served on this computer only."""
+    if url!="practice": return url
+    if not PRACTICE: from office import Office; PRACTICE.append(Office())
+    return PRACTICE[0].url+"#new"
 async def tried(work):
     try: return await anyio.to_thread.run_sync(work)
     except NoBrowser as e: return {"error":str(e)}
@@ -38,6 +43,7 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
 
     The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; fields: in which field it is, check this the first times, a value in the wrong field is learned too; empty (fill_only): the fields that hold nothing now, those that are required apart, also those that only appeared after a choice; to fill them in call again without url; a fill_only answer is short: how many values are in the form, and only what is not as asked; expect: for each text whether it is on the page; screen: the words on the page.
     Reading it as a test result: entered all true and an expected text missing, or "no reaction": a fault of the page. entered false somewhere: Aladdone's mistake, not a fault of the page; run it again."""
+    url=site(url)
     if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     if isinstance(values,str):          # a local model sometimes writes them as text, with a bracket too many
         try: v,n=json.JSONDecoder().raw_decode(values.strip()); assert isinstance(v,dict) and not values.strip()[n:].strip("}] \n\t"); values=v
@@ -66,6 +72,7 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
 @M.tool(name="look")
 async def look_(url:str)->str:
     """Open a form and read what it asks for, before you collect the data: every field with its name, kind, choices, hint and whether it is required, the tables with their columns, and the other words on the page. Enters nothing. Only in some cases: fields that came up at other times after a certain choice. If the page is open already it is not loaded again and nothing is lost: what the fields hold now is given too."""
+    url=site(url)
     if urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     def work():
         gone()

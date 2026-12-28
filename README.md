@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
-![Platform](https://img.shields.io/badge/platform-Linux-lightgrey)
+![Platform](https://img.shields.io/badge/platform-macOS_%7C_Linux-lightgrey)
 
 [Quick start](#quick-start) · [How it works](docs/how-it-works.md) · [Benchmarks](#benchmarks) · [Comparison](#comparison) · [中文](README.zh-CN.md)
 
@@ -43,66 +43,46 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 
 ## Quick start
 
-Requires Python 3.12 or newer and Chrome 144 or newer (or another browser built on it). Tested on Linux; macOS is prepared but not tested yet.
+You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrome 144 or newer. Everything else is in the package; no Python, no setup.
+
+**1. Install**
 
 ```bash
-git clone https://github.com/callzhang/aladdone.git
-cd aladdone
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-Add it to Claude Code:
+**2. Let it use your browser, once.** Open `chrome://inspect/#remote-debugging` in Chrome and switch on "Allow remote debugging for this browser instance".
 
-```bash
-claude mcp add --scope user aladdone -e LLM_API_KEY=none -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
-```
+**3. Try it.** Say in a new conversation:
+
+> Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
+
+Chrome asks whether to allow the connection: click "Allow". A window opens, the form is filled in and left there for you to check. The practice form comes with the package and is served on your computer only.
+
+Chrome asks again in each new conversation. **Its permission covers the whole browser**; Aladdone keeps to its own window, but switch it off again when you do not need it. Aladdone has to run on the computer the browser is on.
+
+Filling in forms needs no model. Pressing buttons and testing do: see [Configuration](#configuration).
 
 <details>
-<summary>Other MCP clients</summary>
+<summary>Other MCP clients, from source, servers without a desktop</summary>
 
-```json
-{
-  "mcpServers": {
-    "aladdone": {
-      "command": "/path/to/aladdone/.venv/bin/python",
-      "args": ["/path/to/aladdone/hand/server.py"],
-      "env": { "LLM_API_KEY": "none" }
-    }
-  }
-}
+**Claude Desktop and other clients that take MCP bundles:** `aladdone.mcpb` from the [releases](https://github.com/callzhang/aladdone/releases). Tried in Claude Code only.
+
+**From source**, with Python 3.12 or newer:
+
+```bash
+git clone https://github.com/callzhang/aladdone.git && cd aladdone
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+claude mcp add --scope user aladdone -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
+```
+
+**On a Linux server without a desktop**, or with `ALADDONE_BROWSER=private`, it starts a fresh browser without logins. That runs from source only and needs:
+
+```bash
+sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6
 ```
 
 </details>
-
-Let it use your browser, once: open `chrome://inspect/#remote-debugging` and switch on "Allow remote debugging for this browser instance". Chrome then asks you each time a conversation connects; click "Allow". Aladdone has to run on the same computer as the browser. **This permission covers the whole browser**; Aladdone keeps to its own window, but switch it off again when you do not need it.
-
-<details>
-<summary>On a server without a desktop (Linux)</summary>
-
-Without a desktop, or with `ALADDONE_BROWSER=private`, it starts a fresh browser without logins. That needs:
-
-```bash
-sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
-```
-
-</details>
-
-Start the practice site:
-
-```bash
-python3 hand/office.py --port 8123
-```
-
-Then ask in a new conversation:
-
-> Use aladdone to fill in a new order at http://127.0.0.1:8123/#new : 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
-
-Filling in this form needs no model. Pressing buttons and testing do, so set one first ([configuration](#configuration)). Then start the site with a planted fault, `python3 hand/office.py --port 8123 --bug total`, and ask:
-
-> Use aladdone at http://127.0.0.1:8123/#new : create an order of 12 office chairs for Elmstead Labs, 18 February 2027, express, and check that the total is 1683.00 EUR.
-
-The page shows 1668.00 EUR: every value was entered correctly and the expected total is missing, so the fault is the page's.
 
 ## Usage
 
@@ -133,7 +113,13 @@ MCP clients show them with the server's name in front, for example `mcp__aladdon
 
 ### Configuration
 
-Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested.
+Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested. With the plugin, give it at installation (add `--config llm_key=…` if it needs a key):
+
+```bash
+claude plugin install aladdone --marketplace callzhang/aladdone --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
+```
+
+From source, set these variables:
 
 | variable | meaning | default |
 |---|---|---|
@@ -199,7 +185,7 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 | | works in your conversation | learns while in use | learns from corrections | repeats without a model | stops before submit | desktop apps | systems |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | ❌ | Linux |
+| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | ❌ | macOS, Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | all |
 | Munim | ✅ | – | – | ✅ after recording | per site | ✅ | all |
 | Cua Driver | ✅ | – | – | – | – | ✅ | all |
@@ -222,7 +208,8 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 ## Roadmap
 
 - [x] Use your own logins, with nothing saved while a form is filled in
-- [ ] Test on macOS; Windows
+- [x] macOS, and a package that needs nothing else
+- [ ] Windows
 - [ ] Trials on real internal systems
 
 ## Contributing

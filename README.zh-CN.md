@@ -7,7 +7,7 @@
 [![许可证](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
-![平台](https://img.shields.io/badge/platform-Linux-lightgrey)
+![平台](https://img.shields.io/badge/platform-macOS_%7C_Linux-lightgrey)
 
 [快速开始](#快速开始) · [工作原理](docs/how-it-works.zh-CN.md) · [实测](#实测) · [对比](#对比) · [English](README.md)
 
@@ -43,66 +43,46 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 
 ## 快速开始
 
-需要 Python 3.12 或更新版本，以及 Chrome 144 或更新版本（或同内核的浏览器）。在 Linux 上测过；macOS 已做好准备，但还没有测过。
+需要 macOS 或 Linux、[Claude Code](https://claude.com/claude-code)，以及 Chrome 144 或更新版本。其余的都在安装包里，不用装 Python，也不用另外设置。
+
+**1. 安装**
 
 ```bash
-git clone https://github.com/callzhang/aladdone.git
-cd aladdone
-python3 -m venv .venv
-.venv/bin/pip install -r requirements.txt
+claude plugin install aladdone --marketplace callzhang/aladdone
 ```
 
-加进 Claude Code：
+**2. 允许它使用你的浏览器，只需一次。** 在 Chrome 里打开 `chrome://inspect/#remote-debugging`，勾选“Allow remote debugging for this browser instance”。
 
-```bash
-claude mcp add --scope user aladdone -e LLM_API_KEY=none -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
-```
+**3. 试一下。** 新开一个对话，说：
+
+> 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
+
+Chrome 会问是否允许连接，点“Allow”。它会新开一个窗口，填好表，留在那里给你检查。练习表就在安装包里，只在你的电脑上运行。
+
+每个新对话 Chrome 都会再问一次。**这个许可针对整个浏览器**；Aladdone 只用自己的窗口，但不用时请把它关掉。Aladdone 要和浏览器在同一台电脑上运行。
+
+填表不需要模型；按按钮和做测试需要，见[配置](#配置)。
 
 <details>
-<summary>其他 MCP 客户端</summary>
+<summary>其他 MCP 客户端、从源码运行、没有桌面的服务器</summary>
 
-```json
-{
-  "mcpServers": {
-    "aladdone": {
-      "command": "/path/to/aladdone/.venv/bin/python",
-      "args": ["/path/to/aladdone/hand/server.py"],
-      "env": { "LLM_API_KEY": "none" }
-    }
-  }
-}
+**Claude Desktop 等支持 MCP 安装包的客户端：** 从 [releases](https://github.com/callzhang/aladdone/releases) 下载 `aladdone.mcpb`。目前只在 Claude Code 里试过。
+
+**从源码运行**，需要 Python 3.12 或更新版本：
+
+```bash
+git clone https://github.com/callzhang/aladdone.git && cd aladdone
+python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
+claude mcp add --scope user aladdone -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
+```
+
+**在没有桌面的 Linux 服务器上**，或设了 `ALADDONE_BROWSER=private` 时，它会启动一个没有登录的全新浏览器。这种方式只能从源码运行，需要先安装：
+
+```bash
+sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6
 ```
 
 </details>
-
-让它使用你的浏览器，只需设置一次：打开 `chrome://inspect/#remote-debugging`，勾选“Allow remote debugging for this browser instance”。以后每个对话第一次连接时，Chrome 都会问你，点“Allow”。Aladdone 要和浏览器在同一台电脑上运行。**这个许可针对整个浏览器**；Aladdone 只用自己的窗口，但不用时请把它关掉。
-
-<details>
-<summary>在没有桌面的服务器上（Linux）</summary>
-
-没有桌面，或设了 `ALADDONE_BROWSER=private` 时，它会启动一个没有登录的全新浏览器，需要先安装：
-
-```bash
-sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2-atspi-2.0 xclip xdotool libx11-6 libxtst6 python3-venv
-```
-
-</details>
-
-启动练习网站：
-
-```bash
-python3 hand/office.py --port 8123
-```
-
-然后新开一个对话，说：
-
-> 用 aladdone 在 http://127.0.0.1:8123/#new 填一张新订单：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
-
-填这张表不需要模型；按按钮和做测试需要，请先[配置](#配置)一个。然后用带缺陷的方式启动网站：`python3 hand/office.py --port 8123 --bug total`，再说：
-
-> 用 aladdone 在 http://127.0.0.1:8123/#new 新建一张订单：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急，并检查总价是不是 1683.00 EUR。
-
-页面会显示 1668.00 EUR：数据全部录对了，却没有出现应有的总价，说明是网页的问题。
 
 ## 使用
 
@@ -133,7 +113,13 @@ python3 hand/office.py --port 8123
 
 ### 配置
 
-填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。
+填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。用插件时，安装时一起填上（需要密钥就再加 `--config llm_key=…`）：
+
+```bash
+claude plugin install aladdone --marketplace callzhang/aladdone --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
+```
+
+从源码运行时，设这些变量：
 
 | 变量 | 含义 | 默认值 |
 |---|---|---|
@@ -199,7 +185,7 @@ python3 hand/office.py --port 8123
 
 | | 在现有对话里用 | 边用边学 | 从纠正中学 | 重复时不用模型 | 提交前停下 | 桌面程序 | 系统 |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | ❌ | Linux |
+| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | ❌ | macOS、Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | 全部 |
 | Munim | ✅ | – | – | ✅ 要先录制 | 按网站设置 | ✅ | 全部 |
 | Cua Driver | ✅ | – | – | – | – | ✅ | 全部 |
@@ -222,7 +208,8 @@ python3 hand/office.py --port 8123
 ## 计划
 
 - [x] 使用你自己的登录，填表期间不保存任何东西
-- [ ] 在 macOS 上测试；支持 Windows
+- [x] 支持 macOS，做成不用另装东西的安装包
+- [ ] 支持 Windows
 - [ ] 在真实的内部系统上试用
 
 ## 参与
