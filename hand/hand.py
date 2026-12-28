@@ -477,17 +477,17 @@ class Hand:
         done=[]; r={}
         with s.busy:
             for i,n in enumerate(names):
-                f=form(s.d.read()); mark=(s.d.win,plain(n).lower(),f)
-                if mark==s.last_press: r={"state":"stuck","why":f'"{n}" was pressed already with exactly this data. It is not pressed a second time; the user looks whether it worked.'}; break
+                f=form(s.d.read()); mark=(s.d.win,plain(n).lower(),tuple(f.items()))
+                if mark in s.sent: r={"state":"stuck","why":f'"{n}" was pressed already with exactly this data. It is not pressed a second time; the user looks whether it worked.'}; break
                 r=s.d.press(n,allow)
-                if r["state"] in("done","no reaction") and not s.d.harmless(n): s.last_press=mark
+                if r["state"] in("done","no reaction") and not s.d.harmless(n): s.sent=s.sent|{mark}
                 if r["state"]!="done": break
                 done.append(n)
             else: i=len(names)
             if r.get("state")=="needs your OK": r["holds"]={k:"dots" if a=="password text" else v for (a,k),v in f.items() if v not in("",None)}; r["ask"]=f'The next step is "{r.pop("button")}", which may save, send or discard something. Everything before it is done. Show the user what the window holds and ask; if they agree, call `do` again with app, press={json.dumps(names[i:],ensure_ascii=False)} and allow=["{names[i]}"], without values.'
             elif names[i:]: r["not pressed"]=names[i+(r["state"]=="no reaction"):]
             return {**r,"pressed":done+(names[i:i+1] if r["state"]=="no reaction" else [])}
-    last_press=None
+    sent=frozenset()          # which buttons were pressed with which data; a message of the program in between does not make it another case
     def opened(s,role,name,L):
         """The choices of a list that the page draws itself; for a window to search in, only that it is one."""
         x,r=s.find(role,name,L); p=x and L.aim(x)

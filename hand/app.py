@@ -76,7 +76,7 @@ class App(Live):
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
         f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
         for e in [*(g.get("observations") or []),*E]:          # words that cannot be operated are listed apart
-            if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))): lab.append((t,f(e))); web.append([t,True])
+            if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))) and not re.fullmatch(r"_NS:\d+",t): lab.append((t,f(e))); web.append([t,True])
         def beside(b):
             """The words that stand to the left of a field, else right above it."""
             L=[(b["x"]-l["x"]-l["w"],t) for t,l in lab if -4<=b["x"]-l["x"]-l["w"]<260 and l["y"]<b["y"]+min(b["h"],26) and l["y"]+l["h"]>b["y"]] or [(b["y"]-l["y"]-l["h"]+300,t) for t,l in lab if -4<=b["y"]-l["y"]-l["h"]<24 and abs(l["x"]-b["x"])<40]
