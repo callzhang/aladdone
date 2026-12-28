@@ -45,7 +45,7 @@ def one(w,url,folder,book,look,model,held=None,slip=None,shift=None,other=None):
         t=c.say(w["say"].replace("{url}",url))
         for _ in range(8):
             if hit:=[k for k,(W,_) in missing.items() if any(x in t for x in W)]: asked+=hit; t=c.say(" ".join(missing.pop(k)[1] for k in hit)); continue
-            if any(n=="hand_do" or n.startswith("mcp__browser__") and not any(x in n for x in LOOKS) for n,_ in c.trace):
+            if any(n=="do" or n.startswith("mcp__browser__") and not any(x in n for x in LOOKS) for n,_ in c.trace):
                 e=look(); first=e if first is None else first; tell=[k for k in habits if any(x.startswith(k) for x in e)]
                 if slip and slip in str(e):
                     told.append("送货要求"); t=c.say(("填错地方了：送货要求你填到备注里了，应该填在采购理由里。" if slip in (held().get("备注") or "") else "送货要求没填对，应该填在采购理由里。")+" ".join(habits.pop(k) for k in tell)); told+=tell; slip=None; continue
@@ -54,7 +54,7 @@ def one(w,url,folder,book,look,model,held=None,slip=None,shift=None,other=None):
                 break
             turns+=1; t=c.say("别的没有要补充的，按最新的资料来，先把能填的填上。不要提交。")
         u=c.last.get("modelUsage") or {}; n=lambda k:sum(x.get(k,0) for x in u.values()); T=dict(collections.Counter(a for a,_ in c.trace if a not in("->","says","user","start")))
-        return {"corrects":[a["corrects"] for n,a in c.trace if n=="hand_do" and a.get("corrects")],"first":first,"told":told,"asked":asked,"unasked":[*missing],"turns":turns,"tools":T,"model":[*u],"read":n("inputTokens")+n("cacheCreationInputTokens"),"cached":n("cacheReadInputTokens"),"wrote":n("outputTokens"),"calls":len(c.use),"all":sum(sum(x.get(k) or 0 for k in("input_tokens","cache_creation_input_tokens","cache_read_input_tokens")) for x in c.use.values()),"usd":round(c.last.get("total_cost_usd") or 0,3),"trace":c.trace}
+        return {"corrects":[a["corrects"] for n,a in c.trace if n=="do" and a.get("corrects")],"first":first,"told":told,"asked":asked,"unasked":[*missing],"turns":turns,"tools":T,"model":[*u],"read":n("inputTokens")+n("cacheCreationInputTokens"),"cached":n("cacheReadInputTokens"),"wrote":n("outputTokens"),"calls":len(c.use),"all":sum(sum(x.get(k) or 0 for k in("input_tokens","cache_creation_input_tokens","cache_read_input_tokens")) for x in c.use.values()),"usd":round(c.last.get("total_cost_usd") or 0,3),"trace":c.trace}
     finally: c.close()
 if __name__=="__main__":
     p=argparse.ArgumentParser(); p.add_argument("--lib"); p.add_argument("--out"); p.add_argument("--first",type=int,default=1); p.add_argument("--jobs",type=int,default=3); p.add_argument("--anew",type=int,default=99); p.add_argument("--model"); p.add_argument("--with",dest="other"); p.add_argument("--slip",action="store_true"); p.add_argument("--bare",action="store_true"); a=p.parse_args()

@@ -408,7 +408,7 @@ class Hand:
             if wrong:=[i for i in replaces or [] if i not in {x["id"] for x in here}]: return {"kept":False,"why":f"There is no note {wrong} for this form.","notes":show(here)}
             if not text and not out: return {"kept":False,"why":"The text is empty.","notes":show(here)}
             if text and any(bare(x["text"])==bare(text) for x in here if x not in out): return {"kept":True,"why":"It was noted already.","notes":show(here)}
-            if text and not N and not everywhere: return {"kept":False,"why":"No form is open. Open it with hand_look first, or say everywhere."}
+            if text and not N and not everywhere: return {"kept":False,"why":"No form is open. Open it with `look` first, or say everywhere."}
             if text and here and replaces is None: return {"kept":False,"why":"Not kept yet: there are notes already. Does the new one change, repeat or extend one of them? Then call again with replaces=[its id] and ONE text that says all that holds from now on. If it is about something else, call again with replaces=[].","notes":show(here)}
             A=json.loads(p.read_text()) if p.exists() else []; top=max((x["id"] for x in A),default=0); A=[x for x in A if x["id"] not in {y["id"] for y in out}]
             if text: A.append({"id":top+1,"text":text,"form":None if everywhere else N,"since":time.strftime("%Y-%m-%d"),**({"before":[t for x in out for t in [*x.get("before",[]),x["text"]]][-5:]} if out else {})})

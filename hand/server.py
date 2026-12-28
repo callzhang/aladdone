@@ -1,5 +1,5 @@
-"""Lends the hand to a conversation: a connector (MCP, over stdin/stdout) for Claude Code or any other program that speaks it. LLM_API_KEY must be set.
-{"mcpServers":{"hand":{"command":"python","args":["…/hand/server.py"],"env":{"LLM_API_KEY":"${LLM_API_KEY}"}}}}"""
+"""Aladdone for a conversation: a connector (MCP, over stdin/stdout) for Claude Code or any other program that speaks it. LLM_API_KEY must be set.
+{"mcpServers":{"aladdone":{"command":"python","args":["…/hand/server.py"],"env":{"LLM_API_KEY":"${LLM_API_KEY}"}}}}"""
 import atexit, json, sys, time
 from typing import Any
 from urllib.parse import urlparse
@@ -7,24 +7,24 @@ import anyio
 from mcp.server.fastmcp import FastMCP
 from hand import Hand, Book, spread
 H=[None]; B=Book(); ONLY=[False]; AT=[None]
-M=FastMCP("hand",instructions="A fast hand for web pages: it opens a page in its own private browser (no logins, nothing of the user's session), carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; hand it only what this job needs. It gets faster with every repeat of the same kind of job.")
+M=FastMCP("aladdone",instructions="Aladdone fills in web forms and does other jobs on web pages: it opens a page in its own private browser (no logins, nothing of the user's session), carries out one job and reports what it really saw. You keep the conversation, the background and the judgement; give it only what this job needs. It gets faster with every repeat of the same kind of job.")
 def close():
     if H[0]: h,H[0]=H[0],None; h.close()
 atexit.register(close)
-@M.tool()
-async def hand_do(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="")->str:
+@M.tool(name="do")
+async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="")->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
 
     goal: what to do, in one or two sentences, without the data. values: every piece of data to enter or choose, by name, exactly as it should appear (dates in the format of the page, yes/no for checkboxes). Rows of a table in the form: a list with one entry per row, {NAME OF THE TABLE:[{COLUMN:VALUE,COLUMN:VALUE},{COLUMN:VALUE,COLUMN:VALUE}]}.
-    url: the page to start from; leave it out to continue on the page that is open. skill: a short stable name for this kind of job (look at hand_skills first and use the same name and the same value names again).
-    sources: for a form: the names of all files, notes and lists that the values came from or whose rules you followed. The names of files are kept with this form, and hand_look gives them the next time.
-    fill_only: true if the job is only to fill in a form and to press nothing at the end (taken as true after hand_look unless you say false). Then call hand_look first and name the values exactly like the fields it lists (a table: its name, with its columns as names): the program enters them by itself, at once and without a mix-up; a name that is no field is reported back. Without url the page goes on as it is: give only what is to be added or changed. To take rows out of a table begin afresh, with url and all values.
-    corrects: only if THE USER said that something was filled in wrong and this call puts it right on the open page: a value that went into the wrong field, a wrong value, something left out. Say in a few words what kind of thing was wrong ("the delivery instructions were in the wrong field"), without the data themselves. Give the right values by the names of the fields, and "" for a field that has to be empty again. The program compares the form before and after, learns from it, and hand_look warns the next time. Not if only the facts have changed since. If the user also gave a rule or a reason, keep it with hand_note.
-    background: only what the hand needs to know to do this. limits: what it must not do. expect: texts that must be on the page at the end if the page works correctly; work them out yourself beforehand. They are compared by the program and not shown to the hand.
-    allow: names of buttons that cannot be undone (delete, send, submit, pay ...) and that THE USER has agreed to. Never fill this in without the user's OK; without it the hand stops there and says so.
+    url: the page to start from; leave it out to continue on the page that is open. skill: a short stable name for this kind of job (look at `skills` first and use the same name and the same value names again).
+    sources: for a form: the names of all files, notes and lists that the values came from or whose rules you followed. The names of files are kept with this form, and `look` gives them the next time.
+    fill_only: true if the job is only to fill in a form and to press nothing at the end (taken as true after `look` unless you say false). Then call `look` first and name the values exactly like the fields it lists (a table: its name, with its columns as names): the program enters them by itself, at once and without a mix-up; a name that is no field is reported back. Without url the page goes on as it is: give only what is to be added or changed. To take rows out of a table begin afresh, with url and all values.
+    corrects: only if THE USER said that something was filled in wrong and this call puts it right on the open page: a value that went into the wrong field, a wrong value, something left out. Say in a few words what kind of thing was wrong ("the delivery instructions were in the wrong field"), without the data themselves. Give the right values by the names of the fields, and "" for a field that has to be empty again. The program compares the form before and after, learns from it, and `look` warns the next time. Not if only the facts have changed since. If the user also gave a rule or a reason, keep it with `note`.
+    background: only what Aladdone needs to know to do this. limits: what it must not do. expect: texts that must be on the page at the end if the page works correctly; work them out yourself beforehand. They are compared by the program and not shown to its model.
+    allow: names of buttons that cannot be undone (delete, send, submit, pay ...) and that THE USER has agreed to. Never fill this in without the user's OK; without it Aladdone stops there and says so.
 
     The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; fields: in which field it is, check this the first times, a value in the wrong field is learned too; empty (fill_only): the fields that hold nothing now, those that are required apart, also those that only appeared after a choice; to fill them in call again without url; a fill_only answer is short: how many values are in the form, and only what is not as asked; expect: for each text whether it is on the page; screen: the words on the page.
-    Reading it as a test result: entered all true and an expected text missing, or "no reaction": a fault of the page. entered false somewhere: the hand's mistake, not a fault of the page; run it again."""
+    Reading it as a test result: entered all true and an expected text missing, or "no reaction": a fault of the page. entered false somewhere: Aladdone's mistake, not a fault of the page; run it again."""
     if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     if isinstance(values,str):          # a local model sometimes writes them as text, with a bracket too many
         try: v,n=json.JSONDecoder().raw_decode(values.strip()); assert isinstance(v,dict) and not values.strip()[n:].strip("}] \n\t"); values=v
@@ -49,8 +49,8 @@ async def hand_do(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:s
         no=[k for k,v in r["entered"].items() if not v]; other={k:f for k,f in r.get("fields",{}).items() if k!=f}
         return {k:r[k] for k in("state","by","ask","why","program stopped","note","learned from the correction","calls","tokens","secs") if k in r}|{"empty":[x for x in r.get("empty",[]) if not x.endswith(" (required)")]}|({"empty but required: find the value or ask the user":[x[:-11] for x in need]} if (need:=[x for x in r.get("empty",[]) if x.endswith(" (required)")]) else {})|{"entered":f"{len(r['entered'])-len(no)} of {len(r['entered'])}"}|({"not entered":no,"screen":r["screen"]} if no else {})|({"in a field of another name":other} if other else {})|({"the page was loaded afresh because you gave url, and these are empty again; to add to a page leave url out":gone} if (gone:=[x for x in lost if x in {y.removesuffix(" (required)") for y in r.get("empty",[])}]) else {})
     return json.dumps(short(await anyio.to_thread.run_sync(work)),ensure_ascii=False)
-@M.tool()
-async def hand_look(url:str)->str:
+@M.tool(name="look")
+async def look_(url:str)->str:
     """Open a form and read what it asks for, before you collect the data: every field with its name, kind, choices, hint and whether it is required, the tables with their columns, and the other words on the page. Enters nothing. Only in some cases: fields that came up at other times after a certain choice. If the page is open already it is not loaded again and nothing is lost: what the fields hold now is given too."""
     if urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     def work():
@@ -58,32 +58,32 @@ async def hand_look(url:str)->str:
         elif not H[0]: H[0]=Hand(url,B)
         AT[0]=url; ONLY[0]=True; return H[0].view()
     return json.dumps(await anyio.to_thread.run_sync(work),ensure_ascii=False)
-@M.tool()
-async def hand_note(text:str,replaces:list[int]|None=None,everywhere:bool=False)->str:
-    """Keep for the next times how THE USER wants this form filled in: when the user corrects you or says how it is done from now on. hand_look gives the notes of a form again, also in other conversations.
+@M.tool(name="note")
+async def note_(text:str,replaces:list[int]|None=None,everywhere:bool=False)->str:
+    """Keep for the next times how THE USER wants this form filled in: when the user corrects you or says how it is done from now on. `look` gives the notes of a form again, also in other conversations.
 
     text: one or two sentences, a rule and its reason. No data of this one case (dates, amounts, numbers), nothing secret, and nothing that only a file or a page says.
     replaces: the numbers of the notes that this one takes the place of; put all that still holds into the one new text. []: it is about something new. Leave it out if you do not know of any notes: you are told. text "" with replaces: forget these.
     everywhere: true if the user means all forms, not only the one that is open."""
     def work():
-        if not H[0]: return {"kept":False,"why":"No page is open. Open the form with hand_look first."}
+        if not H[0]: return {"kept":False,"why":"No page is open. Open the form with `look` first."}
         return H[0].note(text,replaces,everywhere)
     return json.dumps(await anyio.to_thread.run_sync(work),ensure_ascii=False)
-@M.tool()
-def hand_skills()->str:
-    """The kinds of jobs the hand has done before, with the names of their values. ready: the program does it by itself, without a model. trial: done once, still being checked."""
+@M.tool(name="skills")
+def skills_()->str:
+    """The kinds of jobs Aladdone has done before, with the names of their values. ready: the program does it by itself, without a model. trial: done once, still being checked."""
     B.fresh(); return json.dumps([{"skill":k,"values":w["values"],"state":w["state"]} for k,W in B.all.items() for w in W if w["state"]!="old"],ensure_ascii=False)
-@M.tool()
-def hand_confirm(skill:str,good:bool)->str:
-    """Tell the hand whether the user found its last job of this kind right. Right: it may do it by itself from now on. Wrong: it forgets how it did it."""
+@M.tool(name="confirm")
+def confirm_(skill:str,good:bool)->str:
+    """Tell Aladdone whether the user found its last job of this kind right. Right: it may do it by itself from now on. Wrong: it forgets how it did it."""
     return B.confirm(skill,good)
-@M.tool()
-def hand_stop()->str:
+@M.tool(name="stop")
+def stop_()->str:
     """Stop the job that is running."""
     if H[0]: H[0].stop()
     return "stopping"
-@M.tool()
-async def hand_close()->str:
-    """Close the browser of the hand."""
+@M.tool(name="close")
+async def close_()->str:
+    """Close the browser of Aladdone."""
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
 if __name__=="__main__": M.run()

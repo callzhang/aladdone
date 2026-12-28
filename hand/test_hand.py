@@ -64,12 +64,12 @@ def lent():
         async with stdio_client(StdioServerParameters(command=sys.executable,args=["-B",str(Path(__file__).parent/"server.py")],env={**os.environ,"HAND_BOOK":str(b.path)})) as (r,w):
             async with ClientSession(r,w) as c:
                 await c.initialize(); q=lambda n,**a:c.call_tool(n,a); text=lambda x:x.content[0].text
-                assert "create order" in text(await q("hand_skills")); assert "Only http" in text(await q("hand_do",goal="x",url="file:///etc/passwd")); assert "Nothing was done" in text(await q("hand_do",goal="fill it in",url=o.url,fill_only=True))
-                await q("hand_look",url=o.url+"#new"); assert "Nothing was done" in text(await q("hand_do",goal="fill it in")); assert "must be an object" in text(await q("hand_do",goal="fill",values='{"a":"b"} and more')); x=json.loads(text(await q("hand_do",goal="fill",values='{"Note for the warehouse":"n"}\n}'))); assert x["by"]=="program" and x["entered"]=="1 of 1",x
-                x=json.loads(text(await q("hand_do",goal="fill",values={"Quantity":"7"},url=o.url+"#new"))); assert [v for k,v in x.items() if k.startswith("the page was loaded afresh")]==[["Note for the warehouse"]],x
+                assert "create order" in text(await q("skills")); assert "Only http" in text(await q("do",goal="x",url="file:///etc/passwd")); assert "Nothing was done" in text(await q("do",goal="fill it in",url=o.url,fill_only=True))
+                await q("look",url=o.url+"#new"); assert "Nothing was done" in text(await q("do",goal="fill it in")); assert "must be an object" in text(await q("do",goal="fill",values='{"a":"b"} and more')); x=json.loads(text(await q("do",goal="fill",values='{"Note for the warehouse":"n"}\n}'))); assert x["by"]=="program" and x["entered"]=="1 of 1",x
+                x=json.loads(text(await q("do",goal="fill",values={"Quantity":"7"},url=o.url+"#new"))); assert [v for k,v in x.items() if k.startswith("the page was loaded afresh")]==[["Note for the warehouse"]],x
                 for v in (A,C):
-                    x=json.loads(text(await q("hand_do",goal="Create this order.",values=v,url=o.url,skill="create order",expect=["was saved."]))); assert x["by"]=="program" and x["expect"]=={"was saved.":True},x
-                assert text(await q("hand_confirm",skill="create order",good=False))=="forgotten" and text(await q("hand_skills"))=="[]"; await q("hand_close")
+                    x=json.loads(text(await q("do",goal="Create this order.",values=v,url=o.url,skill="create order",expect=["was saved."]))); assert x["by"]=="program" and x["expect"]=={"was saved.":True},x
+                assert text(await q("confirm",skill="create order",good=False))=="forgotten" and text(await q("skills"))=="[]"; await q("close")
     try: anyio.run(talk); assert right(o,A,-2) and right(o,C),o.orders
     finally: o.close()
 def covered():

@@ -2,7 +2,7 @@
 
 # Aladdone
 
-**Form filling for AI agents that gets cheaper every time you repeat it.**
+**Web tasks for AI agents that get cheaper every time you repeat them.**
 
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
@@ -13,15 +13,23 @@
 
 </div>
 
-Aladdone is an MCP server that fills in web forms for the AI assistant you already use, such as Claude Code. It remembers which value belongs in which field, learns from your corrections, and stops before "Submit".
+Aladdone is an MCP server that lets the AI assistant you already use, such as Claude Code, get repetitive work done on web pages: fill in forms, click through multi-step jobs, and test web apps. It remembers how a job is done, learns from your corrections, and stops before anything that cannot be undone.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/curve-en-dark.svg"><img alt="Tokens per form over ten repeats: Aladdone falls to zero, Playwright MCP does not fall" src="docs/img/curve-en-light.svg"></picture>
 
 <sub>Forms hold 9 to 22 values, so tokens are divided by the number of values. Mean over all ten forms: 4,529 tokens per form with Aladdone, 691,736 with Playwright MCP, driven by the same model with the same data; right were 30 and 29 of 30. The second number includes repeated context, which servers can cache. Tokens of the assistant that calls Aladdone are not in this chart, they are under [Benchmarks](#benchmarks).</sub>
 
+## What it does
+
+| job | what you say | what you get back |
+|---|---|---|
+| **Fill in a form** | "Fill in the purchase request for the new team. Do not send it." | every value read back from the page, and the fields still empty |
+| **Work through pages** | "Create this order and tell me its number." | what was pressed, what the page shows now |
+| **Test a web app** | "Create an express order for 12 office chairs and check that the total is 1683.00 EUR." | whether the expected text is there, and whether a failure is the page's fault or its own |
+
 ## Features
 
-- **Learns while it works.** A field filled in correctly twice is filled in by a program from then on, with no model and no tokens.
+- **Learns while it works.** A field filled in correctly twice, or a job done the same way twice, is repeated by a program from then on, with no model and no tokens.
 - **Learns from corrections.** Say "the delivery instructions are in the wrong field" and it remembers. No approval dialogs, no recording step.
 - **Works inside your conversation.** Your assistant keeps the context and finds the data; Aladdone does the typing and clicking. Any model behind an MCP client will do.
 - **Verifies every value.** Each field is read back from the page after it is filled in.
@@ -77,21 +85,42 @@ Then ask in a new conversation:
 
 > Use aladdone to fill in a new order at http://127.0.0.1:8123/#new : 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
+Filling in this form needs no model. Pressing buttons and testing do, so set one first ([configuration](#configuration)). Then start the site with a planted fault, `python3 hand/office.py --port 8123 --bug total`, and ask:
+
+> Use aladdone at http://127.0.0.1:8123/#new : create an order of 12 office chairs for Elmstead Labs, 18 February 2027, express, and check that the total is 1683.00 EUR.
+
+The page shows 1668.00 EUR: every value was entered correctly and the expected total is missing, so the fault is the page's.
+
 ## Usage
+
+You do not call the tools yourself. Say what you want; your assistant picks the tool. A typical form goes like this:
+
+| step | you or your assistant | tool |
+|---|---|---|
+| 1 | You: "Fill in the purchase request at https://… for the new team. Do not send it." | |
+| 2 | The assistant sees what the form asks for, and what you said about it earlier | `look` |
+| 3 | It collects the values from your chat and files and hands them over by name | `do` |
+| 4 | You: "The delivery instructions belong into *Reason*." It is put right and remembered | `do` with `corrects` |
+| 5 | You: "Always write the supplier into *Notes*." The rule is kept for the next times | `note` |
+| 6 | You check the form. Only if you say so is "Submit" pressed | `do` with `allow` |
 
 ### Tools
 
-| tool | purpose |
-|---|---|
-| `hand_look` | open a form and list its fields, choices, current values and what is remembered about it |
-| `hand_do` | fill in a form or carry out another job on the page; `corrects` marks a correction by the user |
-| `hand_note` | keep, replace or forget a rule stated by the user |
-| `hand_skills`, `hand_confirm` | list what was learned; confirm or drop it |
-| `hand_stop`, `hand_close` | stop the job; close the browser |
+| tool | what it does | main inputs |
+|---|---|---|
+| `look` | opens a form and lists its fields, choices, required fields, current values and your earlier rules; enters nothing | `url` |
+| `do` | carries out one job on a page: fill in a form, go through steps, run a test | `goal`, `values`, `url`; `expect` for texts that must appear; `allow` for buttons that cannot be undone; `corrects` for a correction by you |
+| `note` | keeps, replaces or forgets a rule you stated | `text`, `replaces` |
+| `skills` | lists the jobs it has learned | |
+| `confirm` | marks a learned job as right, or forgets it | `skill`, `good` |
+| `stop` | stops the running job | |
+| `close` | closes the browser | |
+
+MCP clients show them with the server's name in front, for example `mcp__aladdone__look` in Claude Code.
 
 ### Configuration
 
-Fields that can be told by their names need no model. For everything else, set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested.
+Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested.
 
 | variable | meaning | default |
 |---|---|---|
@@ -135,7 +164,18 @@ The same purchase form and data, 8 forms each, every form in a new conversation:
 | cost per form | **$0.08** | $0.28 |
 | median time | **64 s** | 88 s |
 
-Small samples on invented forms, on a busy machine. Playwright MCP is a general browser tool and does far more than forms. Setup, raw runs and unfavourable results: [How it works](docs/how-it-works.md#4-experiments), [all experiments](docs/experiments.md).
+### Testing a web app
+
+A practice office site, 80 jobs with memory and the same 80 without; 32 of the 80 had a planted fault, and the site was redesigned after the sixth of every ten jobs:
+
+| | with memory | without memory |
+|---|---|---|
+| entered right, and fault found or rightly not reported | 80 / 80 | 80 / 80 |
+| tokens per job, all ten times | **4,574** | 9,932 |
+| tokens per job, 4th to 6th time | **0** | 9,824 |
+| tokens per job, 7th and 8th time, just redesigned | 8,385 | 10,484 |
+
+Small samples on invented forms and pages, on a busy machine. Playwright MCP is a general browser tool and does far more than forms. Setup, raw runs and unfavourable results: [How it works](docs/how-it-works.md#4-experiments), [all experiments](docs/experiments.md).
 
 ## Comparison
 
@@ -154,7 +194,7 @@ Small samples on invented forms, on a busy machine. Playwright MCP is a general 
 
 ## Limitations
 
-- Web forms on Linux only; the browser has none of your logins yet.
+- Web pages on Linux only; the browser has none of your logins yet.
 - The program knows that a value is in a field, not that it is true. **Look the form over before you submit it.**
 - "Stops before submit" goes by the words on the button, in English and Chinese.
 - Not a general desktop agent: on 60 unseen desktop tasks it solved 48%, the best of the others 72% ([details](docs/experiments.md#results)).
