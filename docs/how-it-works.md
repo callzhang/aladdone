@@ -20,21 +20,7 @@ Aladdone makes three choices:
 
 ## 2. System overview
 
-```mermaid
-flowchart LR
-  U([User]) <--> A["Conversational agent<br/>context, files, judgement"]
-  A -- "values by name (MCP)" --> E
-  subgraph S [Aladdone]
-    E[Executor] --> P["Program<br/>known fields"]
-    E --> M["Vision model<br/>unknown fields"]
-    P --> V[Read back and verify]
-    M --> V
-    V --> K[("Memory<br/>3 text files")]
-    K --> E
-  end
-  P & M <--> B[Private browser]
-  V -- "evidence" --> A
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-en-dark.svg"><img alt="How Aladdone works" src="img/flow-en-light.svg"></picture>
 
 The agent keeps the background and decides *what* has to be entered. The executor receives one job (goal, values by name, limits), carries it out in a private browser and returns evidence: which value is in which field, which fields are empty, what is on the page.
 

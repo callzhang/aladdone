@@ -20,21 +20,7 @@ Aladdone 做了三个选择：
 
 ## 2. 系统概览
 
-```mermaid
-flowchart LR
-  U([用户]) <--> A["对话中的助手<br/>背景、文件、判断"]
-  A -- "按名称给出数据（MCP）" --> E
-  subgraph S [Aladdone]
-    E[执行程序] --> P["程序<br/>学会的栏位"]
-    E --> M["视觉模型<br/>没学会的栏位"]
-    P --> V[读回核对]
-    M --> V
-    V --> K[("记忆<br/>三个文本文件")]
-    K --> E
-  end
-  P & M <--> B[独立浏览器]
-  V -- "证据" --> A
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="img/flow-zh-dark.svg"><img alt="Aladdone 的工作流程" src="img/flow-zh-light.svg"></picture>
 
 助手掌握背景，决定填**什么**。执行程序每次接一件活（目标、按名称给出的数据、不能做的事），在独立的浏览器里完成，然后交回证据：哪个值在哪一栏、哪些栏空着、页面上写着什么。
 

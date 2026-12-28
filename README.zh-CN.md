@@ -26,7 +26,7 @@ Aladdone 是一个 MCP 服务，替你正在用的 AI 助手（例如 Claude Cod
 - **就在你现有的对话里用。** 助手掌握背景、查找数据，Aladdone 负责输入和点击。只要客户端支持 MCP，用什么模型都行。
 - **逐栏核对。** 每一栏填完都从页面上读回来检查。
 - **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。
-- **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称，不存表单数据。
+- **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称和你说的规则，不存填进去的值。
 
 ![填写练习订单](docs/demo.gif)
 
@@ -102,18 +102,7 @@ python3 hand/office.py --port 8123
 
 ## 工作原理
 
-```mermaid
-flowchart LR
-  A["你的助手"] -- "按名称给出数据" --> E{"这一栏<br/>学会了吗？"}
-  E -- 会 --> P["程序直接填<br/>0 token"]
-  E -- 不会 --> M["视觉模型"]
-  P --> V["读回核对"]
-  M --> V
-  V -- "结果和证据" --> A
-  V -- "填对两次" --> K[("记忆")]
-  A -- "用户的纠正" --> K
-  K --> E
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/flow-zh-dark.svg"><img alt="Aladdone 的工作流程" src="docs/img/flow-zh-light.svg"></picture>
 
 记忆按栏位存，不是整段录制，所以多几行、少几个值、栏位换了顺序都不受影响。页面改版时由模型接手，再学会新的填法。方法、实验和相关研究见 **[工作原理](docs/how-it-works.zh-CN.md)**。
 

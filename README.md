@@ -26,7 +26,7 @@ Aladdone is an MCP server that fills in web forms for the AI assistant you alrea
 - **Works inside your conversation.** Your assistant keeps the context and finds the data; Aladdone does the typing and clicking. Any model behind an MCP client will do.
 - **Verifies every value.** Each field is read back from the page after it is filled in.
 - **Safe by default.** Submit, send, pay and delete buttons are pressed only if you name them.
-- **Private memory.** Three readable text files on your machine, with names of fields and no form data.
+- **Private memory.** Three readable text files on your machine, with field names and your rules, not the values you enter.
 
 ![Filling in a practice order form](docs/demo.gif)
 
@@ -102,18 +102,7 @@ Fields that can be told by their names need no model. For everything else, set a
 
 ## How it works
 
-```mermaid
-flowchart LR
-  A["Your assistant"] -- "values by name" --> E{"Field<br/>known?"}
-  E -- yes --> P["Program<br/>0 tokens"]
-  E -- no --> M["Vision model"]
-  P --> V["Read back<br/>and verify"]
-  M --> V
-  V -- "evidence" --> A
-  V -- "right twice" --> K[("Memory")]
-  A -- "user's correction" --> K
-  K --> E
-```
+<picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/flow-en-dark.svg"><img alt="How Aladdone works" src="docs/img/flow-en-light.svg"></picture>
 
 Memory is kept per field, not per recording. New rows, missing values and reordered fields therefore do not break it, and when a page changes the model takes over and the new way is learned. The method, the experiments and related work are described in **[How it works](docs/how-it-works.md)**.
 
