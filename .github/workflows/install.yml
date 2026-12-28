@@ -1,0 +1,23 @@
+# Installs the published version with the command in the README, on each system, and uses what was installed.
+name: install
+on:
+  release: { types: [published] }
+  workflow_dispatch:
+permissions: { contents: read }
+jobs:
+  install:
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, ubuntu-22.04] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: pip install -q -r requirements.txt          # for the check only
+      - run: npm install -g --silent @anthropic-ai/claude-code && claude --version
+      - run: claude plugin install aladdone --marketplace callzhang/aladdone && claude plugin list
+      - name: What was installed fills in the practice form
+        run: P=$(find ~/.claude/plugins -name start.sh | grep mcpb); echo "$P"; ls -l@ "$(dirname "$P")" 2>/dev/null || ls -l "$(dirname "$P")"; /bin/sh "$P" --version; python pack/check.py /bin/sh "$P"
+        timeout-minutes: 4
