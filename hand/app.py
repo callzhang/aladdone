@@ -59,6 +59,7 @@ class App(Live):
     def read(s):
         """The window as the list that page.js gives of a page."""
         g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=4000); E=g.get("elements")
+        if not g["ok"] and not any(w["window_id"]==s.win for w in s.c.call("list_windows",pid=s.pid).get("windows") or []): s.dead=f'The window of "{s.name}" was closed.'; raise NoApp(s.dead)
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
         f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
         for e in [*(g.get("observations") or []),*E]:          # words that cannot be operated are listed apart

@@ -511,6 +511,7 @@ class Hand:
         new=[k for k in V if every(k) not in (way or {"values":()})["values"] and (flat(V[k]) or yes(V[k]) is not None)] if C and C.get("read") else []; lack=bool(new) and (why is None or bool(way) and L.more_)
         own=auto(L.look()) if lack else (); mine=[k for k in new if every(k) in own]; new=[k for k in new if k not in mine]
         if lack: why=None; L.report=(f"The page works out by itself, leave out: {', '.join(mine)}. " if mine else "")+(f"No field of the page is called: {', '.join(new)}. There are: {', '.join(dict.fromkeys(every(n) for _,n in named(L.look())))}. Give the values the names of the fields; a field that is not there may only come after a certain choice." if new else "")          # whoever read the form knows better than the model which one is meant
+        if not done and hasattr(s.d,"fill"): L.report=L.report or why or ""; lack=True          # a native program: what does not go in is reported, the model has no picture of it
         if not done and not L.halt and not dead and not lack: done=s.think(L,calls)
         end=L.rest(); W=page(end); on=[w for w,here in end.get("web") or [] if here]; all_=flat(" ".join(W)); last=next((p["form"] for p in reversed(L.trail) if any(slot(*k,v,V) for k,v in p["form"].items())),form(end)); names=" ".join(p["press"][1] for p in L.trail)
         entered=placed(V,[last,form(end)],names)
