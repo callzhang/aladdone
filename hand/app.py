@@ -6,6 +6,7 @@ from pathlib import Path
 from live import Live
 MAC=Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"); flat=lambda t:" ".join(str(t or "").split())
 class NoApp(RuntimeError): pass
+BLIND="(cannot be read)"          # Cua Driver 0.87 does not say what a date field of macOS holds
 # what macOS, Windows and Linux call a control -> what the page reader calls it
 ROLE={"textfield":"entry","textarea":"entry","searchfield":"entry","edit":"entry","entry":"entry","text":"entry","document":"entry","securetextfield":"password text","passwordtext":"password text","popupbutton":"combo box","combobox":"combo box","checkbox":"check box","switch":"switch","radiobutton":"radio button","button":"push button","pushbutton":"push button","link":"link","datetimearea":"entry","datefield":"entry","spinbutton":"spin button","spinner":"spin button","tab":"page tab","tabitem":"page tab","pagetab":"page tab"}
 LABEL={"statictext","label","heading"}; FIELDS=("entry","password text","combo box","check box","switch","radio button","spin button"); TICK=("check box","switch","radio button")
@@ -77,7 +78,7 @@ class App(Live):
             name=name.rstrip(":： *＊") or name; n=len(out); x={"role":r,"name":name,"box":[int(x0),int(y0),int(x0+b["w"]),int(y0+b["h"])],"web":True,"k":n,"off":e.get("enabled") is False,"foc":False,"sel":bool(e.get("selected")),"on":False}
             if r in FIELDS:
                 if r in TICK: v=e["checked"] if isinstance(e.get("checked"),bool) else flat(v).lower() in("1","true","on","yes")
-                else: v=flat(v); x["text"]=v
+                else: v=BLIND if v is None and role(e)=="datetimearea" else flat(v); x["text"]=v
                 c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); s.tok[r,name+(f"#{c}" if c>1 else "")]=e["element_token"]
             else: web.append([name,True])
             x["t"]=e["element_token"]; out.append(x)
@@ -90,6 +91,7 @@ class App(Live):
             f=form(s.read()); t=s.tok.get((r,name))
             if not t: return f'The field "{name}" is not in this window.'
             if f.get((r,name))==want: return
+            if f.get((r,name))==BLIND: return f'"{name}" was left as it is: what this field holds cannot be read, so a wrong date would not be noticed. The user enters it.'
             a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=t) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=t,value=str(want)); says=flat(a["says"])[:200]
             for _ in range(6):
                 v=form(s.read()).get((r,name))

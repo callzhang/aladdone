@@ -9,5 +9,6 @@ try:
     V={"Customer":"Elmstead Labs","Quantity":"12","Item":"Office chair","Express delivery":"yes","Note":"ring twice 请按铃"}; r=h.do({"goal":"Fill in the order.","values":V,"fill_only":True}); print(json.dumps(r,ensure_ascii=False)[:1500]); s=truth(); print("PROGRAM HOLDS",json.dumps(s,ensure_ascii=False))
     ok=[s["Customer"]=="Elmstead Labs",s["Quantity"]=="12",s["Item"]=="Office chair",s["Express delivery"] is True,s["Note"]=="ring twice 请按铃",s["saved"]==0]; print("first",ok)
     r=h.do({"goal":"Put it right.","values":{"Customer":"ring twice 请按铃","Note":""},"fill_only":True,"corrects":"the note was in the wrong field"}); print(json.dumps(r,ensure_ascii=False)[:900]); print("corrected",truth()["Customer"],"|",truth()["Note"]); print("warned next time:",json.dumps(h.view().get("the user corrected this before, take care"),ensure_ascii=False))
-    print("ALL RIGHT" if all(ok) and r["state"]=="done" else "NOT RIGHT")
+    d=h.do({"goal":"Fill in the order.","values":{"Delivery date":"2027-02-18","Quantity":"7"},"fill_only":True}); print(json.dumps(d,ensure_ascii=False)[:900]); s=truth(); print("PROGRAM HOLDS",json.dumps(s,ensure_ascii=False))
+    good=all(ok) and r["state"]=="done" and d["state"]=="stuck" and s["Quantity"]=="7" and s["Delivery date"]!="2027-02-18" and s["saved"]==0; print("ALL RIGHT" if good else "NOT RIGHT"); sys.exit(not good)
 finally: p.terminate()
