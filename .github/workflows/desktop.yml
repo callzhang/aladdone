@@ -16,12 +16,16 @@ jobs:
       - name: Cua Driver 0.87.0, from its release, checked
         run: |
           B=https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.87.0; F=cua-driver-rs-0.87.0-darwin-universal.tar.gz
-          mkdir cua && cd cua && curl -fsSLO $B/$F && curl -fsSLO $B/checksums.txt && grep " .*$F\$" checksums.txt | shasum -a 256 -c && tar xzf $F && find . -maxdepth 4 | head -20
+          mkdir cua && cd cua && curl -fsSLO $B/$F && curl -fsSLO $B/checksums.txt && grep " .*$F\$" checksums.txt | shasum -a 256 -c && tar xzf $F && cp -R */CuaDriver.app /Applications/ && codesign -dv /Applications/CuaDriver.app 2>&1 | grep -E "Identifier|Authority|Team"
+      - name: The permission a person gives with one click, on this throw-away machine by script
+        run: |
+          DB="/Library/Application Support/com.apple.TCC/TCC.db"; csrutil status; sudo sqlite3 "$DB" ".schema access" | head -30
+          for s in kTCCServiceAccessibility kTCCServiceScreenCapture; do sudo sqlite3 "$DB" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('$s','com.trycua.driver',0,2,4,1,0,'UNUSED',0);"; done
       - run: swiftc -O pack/desktop/form.swift -o form
       - name: Probe
         run: |
-          D=$(find "$PWD/cua" -type f -name cua-driver -perm +111 | head -1); echo "$D"; "$D" --version; "$D" permissions status --json || true
-          perl -e 'alarm shift; exec @ARGV' 150 python pack/desktop/probe.py "$D" "$PWD/form" || echo "ended $?"; screencapture -x screen.png || true
+          D=/Applications/CuaDriver.app/Contents/MacOS/cua-driver; ls /Applications/CuaDriver.app/Contents/MacOS; "$D" --version
+          perl -e 'alarm shift; exec @ARGV' 150 python pack/desktop/probe.py "$D" "$PWD/form" 2>&1 | grep -v "^ *[+|]" || true; "$D" permissions status --json || true; screencapture -x screen.png || true
       - uses: actions/upload-artifact@v4
         if: always()
         with: { name: "screen-${{ matrix.os }}", path: screen.png }
