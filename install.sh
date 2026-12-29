@@ -7,9 +7,9 @@
 set -eu
 VERSION=0.2.0
 case "$(uname -s)-$(uname -m)" in          # with each release: the SHA-256 of its programs
- Darwin-arm64) SUM=c454ec298e5fbefb8a2a0e378ff407bc6eebd242c3c962a6b2cb8099d10c5b2a; MB=25;;
- Darwin-x86_64) SUM=b9ab15694c26ac0cfc7b6e7e7bf15d6f84c5bd3018819de8dfa198a1387e545d; MB=27;;
- Linux-x86_64) SUM=b22d7a9a514a7d0817574283a6503aa7fe5635f148a89e6e496722ae2aa14981; MB=53;;
+ Darwin-arm64) SUM=f298158b4d1e09fe0bcae25c92501f15808c831a4bb50b28897a849b9bf03d14; MB=25;;
+ Darwin-x86_64) SUM=c77163fe2ddf5dd3d5287f7d7573a712735006eb222095076fd13b3ed1baa9da; MB=27;;
+ Linux-x86_64) SUM=daaa527e71b0f227d03e2fee890a1a07864bbfbcd5c0d85715de66d1719d31f8; MB=53;;
  *) echo "Aladdone has no program for $(uname -s) $(uname -m)." >&2; exit 1;;
 esac
 FILE="aladdone-$(uname -s)-$(uname -m)"; FROM="${ALADDONE_FROM:-https://github.com/callzhang/aladdone/releases/download/v$VERSION}"
