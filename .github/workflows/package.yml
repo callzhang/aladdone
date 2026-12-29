@@ -7,9 +7,11 @@ permissions: { contents: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   program:
-    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, ubuntu-22.04] } }
+    strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel, ubuntu-22.04, windows-2022] } }
     runs-on: ${{ matrix.os }}
     timeout-minutes: 25
+    env: { PYTHONUTF8: "1" }
+    defaults: { run: { shell: bash } }
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -18,7 +20,7 @@ jobs:
       - run: python pack/build.py one
       - run: |
           "$(ls dist/aladdone-*)" --version
-          ls "/Applications/Google Chrome.app" >/dev/null 2>&1 && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version || google-chrome --version
+          [ "$RUNNER_OS" = Windows ] || ls "/Applications/Google Chrome.app" >/dev/null 2>&1 && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version || google-chrome --version
       - name: The finished program in an open Chrome
         run: python pack/check.py "$PWD/$(ls dist/aladdone-*)"
         timeout-minutes: 4
@@ -57,6 +59,6 @@ jobs:
       - uses: actions/checkout@v4
       - uses: actions/download-artifact@v4
         with: { path: programs }
-      - run: python3 pack/build.py bundle programs
+      - run: python3 pack/build.py sums programs          # the checksums into the bundle and both installers; copy these files into the release commit
       - uses: actions/upload-artifact@v4
-        with: { name: bundle, path: dist/aladdone.mcpb }
+        with: { name: release, path: "dist/aladdone.mcpb\ninstall.sh\ninstall.ps1\npack/programs.txt" }

@@ -7,7 +7,7 @@
 [![许可证](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
-![平台](https://img.shields.io/badge/platform-macOS_%7C_Linux-lightgrey)
+![平台](https://img.shields.io/badge/platform-macOS_%7C_Windows_%7C_Linux-lightgrey)
 
 [快速开始](#快速开始) · [工作原理](docs/how-it-works.zh-CN.md) · [实测](#实测) · [对比](#对比) · [English](README.md)
 
@@ -35,6 +35,7 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 - **就在你现有的对话里用。** 助手掌握背景、查找数据，Aladdone 负责输入和点击。只要客户端支持 MCP，用什么模型都行。
 - **用你自己的浏览器。** 在你的默认浏览器里单独开一个窗口做事，沿用你已有的登录，不碰其他标签页。填表期间不会往服务器存任何东西。
 - **也能操作 Mac 软件。** 安装时加上 `--desktop`，它也能在浏览器以外的软件里填写和按按钮，底层用的是开源的 [Cua Driver](https://github.com/trycua/cua)。它读的是窗口里的控件，不会给你的屏幕截图。
+- **也能用说的。** 说一句“这一页我来说，你来做”，就会打开一个小窗口听你说：每说一句马上做，再开口就能打断，做完以后说过和做过的事都会回到你的对话里。凡是会保存、发送、删除的按钮，按之前都会先出声问你。
 - **逐栏核对。** 每一栏填完都读回来检查。
 - **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。在 Mac 软件里更严：除了“下一步”“搜索”这类明显无害的按钮，按之前都会先问你。
 - **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称和你说的规则，不存填进去的值。
@@ -45,12 +46,18 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 
 ## 快速开始
 
-需要 macOS 或 Linux、[Claude Code](https://claude.com/claude-code)，以及 Chrome 144 或更新版本。不用装 Python，也不用另外设置。
+需要 macOS、Windows 或 Linux、[Claude Code](https://claude.com/claude-code)，以及 Chrome 144 或更新版本。不用装 Python，也不用另外设置。
 
 **1. 安装**
 
 ```bash
 curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh
+```
+
+在 Windows 上用 PowerShell：
+
+```powershell
+irm https://github.com/callzhang/aladdone/releases/latest/download/install.ps1 | iex
 ```
 
 它会下载适合你系统的程序（25 到 53 MB，有进度条），并登记到 Claude Code。中途断了就再运行一次，会接着下载。更新也用这条命令。
@@ -65,7 +72,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 > 用 aladdone 填一下练习表：Elmstead Labs，12 把 Office chair，2027 年 2 月 18 日送到，加急。先别提交。
 
-**3. 允许它使用你的浏览器，只需一次。** 第一次用时 Chrome 还不让它连。在 macOS 上，它会替你打开那个开关所在的页面；在 Linux 上请自己打开 `chrome://inspect/#remote-debugging`。勾选“Allow remote debugging for this browser instance”，让助手继续，Chrome 询问时点“Allow”。macOS 可能还会问是否允许 Chrome 查找本地网络上的设备，Aladdone 用不到这个权限。
+**3. 允许它使用你的浏览器，只需一次。** 第一次用时 Chrome 还不让它连。在 macOS 上，它会替你打开那个开关所在的页面；在 Windows 和 Linux 上请自己打开 `chrome://inspect/#remote-debugging`。勾选“Allow remote debugging for this browser instance”，让助手继续，Chrome 询问时点“Allow”。macOS 可能还会问是否允许 Chrome 查找本地网络上的设备，Aladdone 用不到这个权限。
 
 它会新开一个窗口，填好表，留在那里给你检查。练习表就在安装包里，只在你的电脑上运行。
 
@@ -123,6 +130,7 @@ sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2
 |---|---|---|
 | `look` | 打开表单，列出栏位、选项、必填项、当前内容、按钮（Mac 软件）和你以前说的规则；不填任何东西 | `url`；Mac 软件用 `app` |
 | `do` | 完成一件事：填表、按步骤操作或做测试 | `goal` 目标，`values` 数据，`url` 网址；Mac 软件用 `app` 指定软件，`press` 指定要按的按钮；`expect` 应该出现的文字；`allow` 允许按的、不能撤销的按钮；`corrects` 表示这是你的纠正 |
+| `talk` | 你说话，它操作打开的网页；在它的窗口里点“结束”为止 | `url`；`background` 对话里已经知道、有助于听懂你的信息 |
 | `note` | 记下、替换或忘掉你说的规则 | `text`，`replaces` |
 | `skills` | 列出学会的工作 | |
 | `confirm` | 确认学会的做法是对的，或者忘掉它 | `skill`，`good` |
@@ -133,7 +141,7 @@ sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2
 
 ### 配置
 
-填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。安装时一起填上，装好以后再运行一次也可以（需要密钥就再加 `--config llm_key=…`）：
+填认得出名字的栏位不需要模型。其他操作（按步骤操作页面、做测试、填名字不清楚的栏位）要配一个看得懂图的模型，走 OpenAI 格式的接口；目前测过的是 vLLM 上的 Qwen3.8-27B。想用说话来操作，再填一个同一地址上的语音识别模型（`asr_model`，走 `/audio/transcriptions`），目前测过的是 Qwen3-ASR。安装时一起填上，装好以后再运行一次也可以（需要密钥就再加 `--config llm_key=…`）：
 
 ```bash
 curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
@@ -146,6 +154,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 | `LLM_URL` | 接口地址 | `http://127.0.0.1:8900/v1` |
 | `LLM_MODEL` | 模型名 | `qwen3.8-27b` |
 | `LLM_API_KEY` | 密钥，不会写到磁盘 | |
+| `ASR_MODEL` | 语音识别模型的名称；地址不同时另设 `ASR_URL` | |
 | `ALADDONE_BROWSER` | `default`：你的默认浏览器；`private`：没有登录的全新浏览器（Linux）；也可以填另一个浏览器的用户数据文件夹 | `default`，没有桌面时是 `private` |
 | `HAND_BOOK` | 记忆存放位置 | `~/.local/share/computer-use-hand/skills.json` |
 
@@ -205,7 +214,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 | | 在现有对话里用 | 边用边学 | 从纠正中学 | 重复时不用模型 | 提交前停下 | 桌面程序 | 系统 |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | macOS，通过 Cua Driver | macOS、Linux |
+| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | macOS，通过 Cua Driver | macOS、Windows、Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | 全部 |
 | Munim | ✅ | – | – | ✅ 要先录制 | 按网站设置 | ✅ | 全部 |
 | Cua Driver | ✅ | – | – | – | – | ✅ | 全部 |
@@ -218,12 +227,13 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 ## 限制
 
-- 网页：在 macOS 15（Apple 芯片和 Intel）和 Linux 的 Chrome 上测过。同内核的其他浏览器没测过，Windows 还不支持。“实测”一节的数据都是在 Linux 上跑的。
+- 网页：在 macOS 15（Apple 芯片和 Intel）、Linux、Windows Server 2022 和 2025 的 Chrome 上测过，还没在 Windows 10、11 的桌面上试过。同内核的其他浏览器没测过。在 Windows 上只能操作网页，不能操作软件。“实测”一节的数据都是在 Linux 上跑的。
 - Mac 软件：在 macOS 15（Apple 芯片和 Intel）上用练习表和“通讯录”的栏位测过，还没有用业务软件测过。日期栏读不回来，留给你填。有些按钮从外部按不了，例如“通讯录”的“完成”。很多软件输入后立刻保存，所以“填表期间不保存”只对网页成立。它看到的是软件给栏位起的名字，有些不够清楚。
 - 用你自己的浏览器时，看不到网页里嵌入的、来自其他网站的框架。网页弹出“确定删除吗？”这类问题时，一律回答“否”并告诉你。
 - “填表期间不保存”是按请求的名称判断的，只管它自己的窗口，到这件事做完为止。通过 WebSocket 等其他通道保存的网页不在此列。
 - 程序能确认值填进了哪一栏，不能确认值本身对不对。**提交前请看一眼。**
 - “提交前停下”靠按钮上的中英文字判断。
+- 说话操作：只用合成的英文语音在练习网站上测过，还没有真人、口音和嘈杂环境的测试。名字可能听错。每句话的录音会发给你设置的语音识别模型。
 - 不是通用的电脑操控程序：60 个没见过的桌面任务做对 48%，其他程序里最好的是 72%（[详情](docs/experiments.md#results)）。
 
 ## 计划
@@ -231,7 +241,9 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 - [x] 使用你自己的登录，填表期间不保存任何东西
 - [x] 支持 macOS，做成不用另装东西的安装包
 - [x] 可选支持 Mac 软件
-- [ ] 支持 Windows
+- [x] 支持 Windows（网页）
+- [x] 用说话操作网页
+- [ ] 支持 Windows 软件
 - [ ] 在真实的内部系统上试用
 
 ## 参与

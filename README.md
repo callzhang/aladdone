@@ -7,7 +7,7 @@
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
 [![MCP](https://img.shields.io/badge/MCP-server-8A2BE2)](https://modelcontextprotocol.io)
-![Platform](https://img.shields.io/badge/platform-macOS_%7C_Linux-lightgrey)
+![Platform](https://img.shields.io/badge/platform-macOS_%7C_Windows_%7C_Linux-lightgrey)
 
 [Quick start](#quick-start) · [How it works](docs/how-it-works.md) · [Benchmarks](#benchmarks) · [Comparison](#comparison) · [中文](README.zh-CN.md)
 
@@ -35,6 +35,7 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 - **Works inside your conversation.** Your assistant keeps the context and finds the data; Aladdone does the typing and clicking. Any model behind an MCP client will do.
 - **Uses your own browser.** It works in a separate window of your default browser, with the logins you already have, and touches no other tab. While a form is filled in, nothing is saved on the server.
 - **Works in Mac apps too.** With `--desktop` it also fills in and presses buttons in programs outside the browser, through the open-source [Cua Driver](https://github.com/trycua/cua). It reads the controls of the window and takes no pictures of your screen.
+- **Works by voice, too.** Say "I'll tell you what to do on this page" and a small window listens: each sentence is carried out at once, speaking again interrupts, and your conversation gets back what was said and done. It asks aloud before it presses anything that saves, sends or deletes.
 - **Verifies every value.** Each field is read back after it is filled in.
 - **Safe by default.** Submit, send, pay and delete buttons are pressed only if you name them. In Mac apps it asks before every button that is not plainly harmless, such as "Next" or "Search".
 - **Private memory.** Three readable text files on your machine, with field names and your rules, not the values you enter.
@@ -45,12 +46,18 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 
 ## Quick start
 
-You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrome 144 or newer. No Python, no setup.
+You need macOS, Windows or Linux, [Claude Code](https://claude.com/claude-code) and Chrome 144 or newer. No Python, no setup.
 
 **1. Install**
 
 ```bash
 curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh
+```
+
+On Windows, in PowerShell:
+
+```powershell
+irm https://github.com/callzhang/aladdone/releases/latest/download/install.ps1 | iex
 ```
 
 It downloads the program for your system (25 to 53 MB, with a progress bar) and registers it with Claude Code. Stopped halfway? Run it again, it goes on from there. The same command updates.
@@ -65,7 +72,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 > Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs, 18 February 2027, express. Do not send it.
 
-**3. Let it use your browser, once.** The first time, Chrome does not let it in yet. On macOS it opens the page with the switch for you; on Linux open `chrome://inspect/#remote-debugging` yourself. Turn on "Allow remote debugging for this browser instance", tell your assistant to go on, and click "Allow" when Chrome asks. macOS may also ask whether Chrome may find devices on local networks; Aladdone does not need that.
+**3. Let it use your browser, once.** The first time, Chrome does not let it in yet. On macOS it opens the page with the switch for you; on Windows and Linux open `chrome://inspect/#remote-debugging` yourself. Turn on "Allow remote debugging for this browser instance", tell your assistant to go on, and click "Allow" when Chrome asks. macOS may also ask whether Chrome may find devices on local networks; Aladdone does not need that.
 
 A window opens, the form is filled in and left there for you to check. The practice form comes with the package and is served on your computer only.
 
@@ -123,6 +130,7 @@ You do not call the tools yourself. Say what you want; your assistant picks the 
 |---|---|---|
 | `look` | opens a form and lists its fields, choices, required fields, current values, buttons (Mac apps) and your earlier rules; enters nothing | `url`, or `app` for a Mac app |
 | `do` | carries out one job: fill in a form, go through steps, run a test | `goal`, `values`, `url`; `app` and `press` for a Mac app and its buttons; `expect` for texts that must appear; `allow` for buttons that cannot be undone; `corrects` for a correction by you |
+| `talk` | you operate the open page by speaking; lasts until you end it in its window | `url`, `background`: what the conversation knows that helps to understand you |
 | `note` | keeps, replaces or forgets a rule you stated | `text`, `replaces` |
 | `skills` | lists the jobs it has learned | |
 | `confirm` | marks a learned job as right, or forgets it | `skill`, `good` |
@@ -133,7 +141,7 @@ MCP clients show them with the server's name in front, for example `mcp__aladdon
 
 ### Configuration
 
-Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested. Give it at installation; the same command also adds it later (add `--config llm_key=…` if it needs a key):
+Filling in fields that can be told by their names needs no model. For everything else (pressing its way through pages, tests, fields without a clear name), set a vision model behind an OpenAI-style API. Qwen3.8-27B on vLLM is the one tested. For working by voice, also name a speech recognition model at the same address (`asr_model`, used through `/audio/transcriptions`); Qwen3-ASR is the one tested. Give them at installation; the same command also adds it later (add `--config llm_key=…` if it needs a key):
 
 ```bash
 curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
@@ -146,6 +154,7 @@ From source, set these variables:
 | `LLM_URL` | address of the API | `http://127.0.0.1:8900/v1` |
 | `LLM_MODEL` | name of the model | `qwen3.8-27b` |
 | `LLM_API_KEY` | key, never written to disk | |
+| `ASR_MODEL` | name of the speech recognition model; `ASR_URL` if it is at another address | |
 | `ALADDONE_BROWSER` | `default`: your default browser; `private`: a fresh one without logins (Linux); or the folder with the user data of another browser | `default`, without a desktop `private` |
 | `HAND_BOOK` | where the memory is kept | `~/.local/share/computer-use-hand/skills.json` |
 
@@ -205,7 +214,7 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 | | works in your conversation | learns while in use | learns from corrections | repeats without a model | stops before submit | desktop apps | systems |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | macOS, through Cua Driver | macOS, Linux |
+| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | macOS, through Cua Driver | macOS, Windows, Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | all |
 | Munim | ✅ | – | – | ✅ after recording | per site | ✅ | all |
 | Cua Driver | ✅ | – | – | – | – | ✅ | all |
@@ -218,12 +227,13 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 ## Limitations
 
-- Web pages: in Chrome on macOS 15 (Apple and Intel chips) and Linux. Other browsers built on Chrome are untested; Windows is not supported. The jobs under Benchmarks were run on Linux.
+- Web pages: in Chrome on macOS 15 (Apple and Intel chips), Linux, and Windows Server 2022 and 2025; not yet on a Windows 10 or 11 desktop. Other browsers built on Chrome are untested. On Windows it works on web pages only, not in programs. The jobs under Benchmarks were run on Linux.
 - Mac apps: tried on macOS 15 (Apple and Intel chips) with a practice form and the fields of Contacts, not yet with business software. Date fields cannot be read back and are left to you. Some buttons, such as "Done" in Contacts, cannot be pressed from outside. Many programs keep what is typed at once, so "nothing is saved while filling in" holds for web pages only. What it sees are the names the program gives its fields; some are unclear.
 - In your own browser it cannot see into frames that come from another site. A question of the page such as "Really delete?" is answered with no and reported to you.
 - "Nothing is saved while filling in" goes by the names of the requests and covers its own window until the job is done. Pages that save over other channels, such as WebSocket, are not covered.
 - The program knows that a value is in a field, not that it is true. **Look the form over before you submit it.**
 - "Stops before submit" goes by the words on the button, in English and Chinese.
+- Voice: tried with synthetic English speech on the practice office only, not yet with people, accents or a noisy room. Names can be misheard. The recording of each sentence goes to the speech model you set.
 - Not a general desktop agent: on 60 unseen desktop tasks it solved 48%, the best of the others 72% ([details](docs/experiments.md#results)).
 
 ## Roadmap
@@ -231,7 +241,9 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 - [x] Use your own logins, with nothing saved while a form is filled in
 - [x] macOS, and a package that needs nothing else
 - [x] Mac apps, as an option
-- [ ] Windows
+- [x] Windows, for web pages
+- [x] Operating a page by voice
+- [ ] Windows programs
 - [ ] Trials on real internal systems
 
 ## Contributing

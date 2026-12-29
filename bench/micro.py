@@ -35,7 +35,7 @@ class Loop:
     def say(s,task): s.task=task; s.ver+=1
     def act(s,k,a):
         s.first=s.first or time.time(); s.acts+=1; d=s.d
-        if k=="c": d.click(a[0]*1.28,a[1]*.72)
+        if k=="c": d.click(a[0]*d.W/1000,a[1]*d.H/1000)
         elif k=="t": d.type(a)
         elif k=="k": d.key(a)
     def step(s):

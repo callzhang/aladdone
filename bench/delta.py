@@ -122,7 +122,7 @@ class DeltaLoop(micro.Loop):
         if s.HAND and s.history: note=(note+"\n" if note else "")+"All your steps so far, oldest first, and what came of them:\n"+"\n".join(f"{i+1}. {h}"+(f" -> {(s.came or {})[i]}" if i in (s.came or {}) else "") for i,h in list(enumerate(s.history))[-40:])+"\nDo not repeat a step that worked; continue with the next one, or emit w if the task is finished."
         elif s.history: note=(note+"\n" if note else "")+"You already did, oldest first: "+"; ".join(s.history[-6:])+". Do not repeat a step that worked; continue with the next one, or emit w if the task is finished."
         if s.todo: note="The task is NOT finished. Someone who looked at the result says what is missing: "+s.todo+("\nDo that now, step by step, with commands for what is on this screen. w is not allowed in this reply." if not s.since else "\nIf that is done now, emit w; else go on.")+("\n\n"+note.replace(", or emit w if the task is finished","") if note else "")
-        if s.ctl and s.report and not (s.todo and "said the task is finished" in s.report): note=s.report+("\n\n"+note if note else "")
+        if (s.ctl or s.NEW) and s.report and not (s.todo and "said the task is finished" in s.report): note=s.report+("\n\n"+note if note else "")
         if s.ctl and s.HAND: c.insert(0,{"type":"text","text":s.ctl.text})          # after the picture the list spoils the coordinates the model gives
         elif s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
         if note: c.append({"type":"text","text":note})
@@ -171,6 +171,11 @@ class DeltaLoop(micro.Loop):
             r=s.reader.use(a); s.used.append(r)
             if not r.get("ok"): name=name+" but it did not respond"; s.NEW and s.fail(f"The harness could not click {name.removesuffix(" but it did not respond")}.")
         if s.history is not None: s.history.append(f"clicked {name}" if name else f"clicked at {a[0]:.0f} {a[1]:.0f} of the full screen" if k=="c" else f"typed {a!r}" if k=="t" else f"pressed {a}")
+    def seen_change(s,boxes):
+        """What came of the last step, by the picture alone: for a program that does not give a list of its controls."""
+        d=s.d; A=[b for b in boxes if (b[2]-b[0])*(b[3]-b[1])>0]; at=lambda b:f"{b[0]*1000//d.W} {b[1]*1000//d.H} to {b[2]*1000//d.W} {b[3]*1000//d.H}"
+        if not A: return "After your last step the harness compared the screen with before:\n- found no change: nothing on the screen looks different\nDoing the same again will not help. If the step may have worked without a visible sign and nothing else is missing, emit w; otherwise do it another way: another place, a key, or a double click."
+        return "After your last step the harness compared the screen with before:\n- the picture changed at "+", ".join(at(b) for b in sorted(A,key=lambda b:(b[0]-b[2])*(b[3]-b[1]))[:4])+" of the full screen\nLook there first: is it what you wanted?"
     def fail(s,why): s.note=(s.note+" "+why).strip(); s.skipped=s.skipped or []
     def spot(s,q):
         """What a command points at: (position in 0-1000, name, key for the app's own action, text), or None. q: idN, pN, a cell address, or X Y"""
@@ -270,6 +275,7 @@ class DeltaLoop(micro.Loop):
             s.reader=s.reader or Controls(d); s.reader.DIRECT=s.mode!="autopos"; s.reader.PARAS=s.mode!="autocheck-nopar"; s.reader.NEW=s.NEW; s.reader.MOUSE=s.MOUSE; s.reader.HAND=s.HAND; s.reader.idle=not s.history; s.reader.did=(s.history or [""])[-1]; s.reader.wrote=next((x[7:-1] for x in reversed(s.history or []) if x.startswith("typed ")),""); s.ctl=s.reader.read(); note=None
             if s.NEW and s.same==3: s.ctl=None; note="Your last replies changed nothing. This is the same screen, enlarged and without the list of controls. Look at it anew and do something else."         # another view, as the same input gives the same reply
             s.report=s.reader.check(s.did,s.fin if s.NEW else not s.did,s.task,s.note) if s.mode.startswith("autocheck") else ""; s.reports=[*s.reports,s.report]
+            if s.NEW and s.ctl is None and s.did and s.history and not s.fin and s.mode.startswith("autocheck"): s.report=s.seen_change(boxes)+(" "+s.note if s.note else "")
             if s.HAND and s.did and s.history: s.came={**(s.came or {}),len(s.history)-1:short(next((l[2:] for l in s.report.splitlines() if l.startswith("- ")),"no change"),80)}
             pic=im.resize((960,540) if s.ctl else SIZE["up"],Image.BILINEAR if s.ctl else Image.LANCZOS)
         else: pic,note=im.resize(SIZE.get(s.mode,(960,540)),Image.LANCZOS if SIZE.get(s.mode,(0,0))[0]>im.width else Image.BILINEAR),None
@@ -307,7 +313,7 @@ class DeltaLoop(micro.Loop):
             if m:
                 x,y=int(m[1])/1000,int(m[2])/1000
                 p=unpack(x*W/z,y*Ht/z,place) if place else (x*d.W,y*d.H)
-                if p: acted=True; s.act("c",(p[0]/1.28,p[1]/.72))
+                if p: acted=True; s.act("c",(p[0]/d.W*1000,p[1]/d.H*1000))
                 else: BAD.append(l)
             elif l.startswith("t "): acted=True; s.act("t",l[2:])
             elif l.startswith("k "): acted=True; s.act("k",l[2:].strip())
