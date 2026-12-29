@@ -7,8 +7,8 @@ ROOT=Path(__file__).resolve().parent.parent; sys.path[:0]=[str(ROOT/"hand"),str(
 from mcp import ClientSession, StdioServerParameters
 from mcp.client.stdio import stdio_client
 from office import Office
-MAC=sys.platform=="darwin"; CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" if MAC else "google-chrome"
-def chrome(d,url): return subprocess.Popen([*([] if MAC or os.environ.get("DISPLAY") else ["xvfb-run","-a"]),CHROME,f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic","--use-mock-keychain",url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
+MAC=sys.platform=="darwin"; WIN=os.name=="nt"; CHROME="/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" if MAC else os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe") if WIN else "google-chrome"
+def chrome(d,url): return subprocess.Popen([*([] if MAC or WIN or os.environ.get("DISPLAY") else ["xvfb-run","-a"]),CHROME,f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic","--use-mock-keychain",url],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
 def ready(d):
     for _ in range(200):
         if (Path(d)/"DevToolsActivePort").exists(): time.sleep(1); return

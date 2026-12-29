@@ -1,0 +1,43 @@
+# Windows: builds the program, installs it with install.ps1 as a user does, connects Claude Code and fills in the practice form in a real Chrome.
+name: windows
+on: { push: { branches: [windows] }, workflow_dispatch: }
+permissions: { contents: read }
+concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
+jobs:
+  windows:
+    strategy: { fail-fast: false, matrix: { os: [windows-2022, windows-2025] } }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    env: { PYTHONUTF8: "1" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: pip install -q -r requirements.txt pyinstaller==6.*
+      - run: npm install -g --silent @anthropic-ai/claude-code; claude --version
+      - run: python pack/build.py one; dist/aladdone-Windows-AMD64.exe --version
+      - name: The finished program in an open Chrome
+        run: python pack/check.py "$PWD\dist\aladdone-Windows-AMD64.exe"
+        timeout-minutes: 4
+      - name: Install
+        shell: powershell          # what comes with Windows
+        run: |
+          python pack/build.py sums dist --some
+          $u=([Uri]"$PWD\dist").AbsoluteUri; "ALADDONE_FROM=$u" | Out-File -Append -Encoding ascii $env:GITHUB_ENV; $env:ALADDONE_FROM=$u
+          $env:ALADDONE_CONFIG='llm_url=http://my-server:8000/v1 llm_model=my-model'
+          Get-Content -Raw -Encoding UTF8 install.ps1 | Invoke-Expression; claude plugin list
+        timeout-minutes: 4
+      - name: Claude Code connects, also after an update and on a computer where the program is missing
+        shell: powershell
+        run: |
+          python pack/look.py; if($LASTEXITCODE){ exit 1 }
+          Get-Content -Raw -Encoding UTF8 install.ps1 | Invoke-Expression; python pack/look.py; if($LASTEXITCODE){ exit 1 }
+          Remove-Item "$env:LOCALAPPDATA\Aladdone\aladdone.exe"; python pack/look.py; if($LASTEXITCODE){ exit 1 }
+          python pack/check.py "$env:LOCALAPPDATA\Aladdone\aladdone.exe"
+        timeout-minutes: 6
+      - name: The browser checks
+        shell: pwsh
+        run: cd hand; python test_hand.py own notes
+        timeout-minutes: 5

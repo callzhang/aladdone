@@ -247,7 +247,7 @@ def own():
     w=ThreadingHTTPServer(("127.0.0.1",0),Site); threading.Thread(target=w.serve_forever,daemon=True).start(); u=f"http://127.0.0.1:{w.server_port}"; d=tempfile.mkdtemp(prefix="hand-")
     try: live.Live("about:blank",d); raise AssertionError("connected to nothing")
     except live.NoBrowser as e: assert "chrome://inspect" in str(e)
-    p=subprocess.Popen([*(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","--use-mock-keychain"] if sys.platform=="darwin" else ["xvfb-run","-a","google-chrome"]),f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic",u+"/login"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); h=None
+    p=subprocess.Popen([*(["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome","--use-mock-keychain"] if sys.platform=="darwin" else [os.path.expandvars(r"%ProgramFiles%\Google\Chrome\Application\chrome.exe")] if os.name=="nt" else ["xvfb-run","-a","google-chrome"]),f"--user-data-dir={d}","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic",u+"/login"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True); h=None
     def play(h,*R): h.__class__=type("H",(Hand,),{"loop":lambda h,t:setattr(l:=Hand.loop(h,t),"ask",lambda p,n,f=say(*R):f(l,p,n)) or l})
     tabs=lambda h:sorted((t["title"],t["url"]) for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["type"]=="page")
     try:
@@ -261,7 +261,7 @@ def own():
         h.go(u+"/form"); h.do({"goal":"Fill it in.","values":{"Name":"Bo"},"fill_only":True}); T=tabs(h); assert ("Mine",u+"/login") in T,T; h.close(False)
         h=Hand(u+"/form",new(),live=d); assert ("Mine",u+"/login") in tabs(h) and len(tabs(h))==len(T)+1,(T,tabs(h))          # what was filled in before is still open
         t=next(t["targetId"] for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["targetId"]==h.d.tab); h.d.send("Target.closeTarget",None,targetId=t); time.sleep(.6); assert h.d.dead,"closing the window went unnoticed"
-    finally: h and h.close(); os.killpg(p.pid,signal.SIGTERM); p.wait(); w.shutdown(); import shutil; shutil.rmtree(d,ignore_errors=True)
+    finally: h and h.close(); p.terminate() if os.name=="nt" else os.killpg(p.pid,signal.SIGTERM); p.wait(); w.shutdown(); import shutil; shutil.rmtree(d,ignore_errors=True)
 def rebuilt():
     """As Contacts of macOS does it: the value into City rebuilds the address, only a part of it stays, the field is missing for a moment and is then called by what it holds, and a second address with the same names appears."""
     from app import App; from hand import form

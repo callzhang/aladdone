@@ -9,7 +9,7 @@ from urllib.parse import urlparse
 from PIL import Image
 from websockets.sync.client import connect
 from hold import may
-JS=(Path(__file__).parent/"page.js").read_text()
+JS=(Path(__file__).parent/"page.js").read_text("utf-8")
 HOW="open chrome://inspect/#remote-debugging in it, switch on \"Allow remote debugging for this browser instance\" and try again"
 # the name the system gives a browser -> the folder of its user data on macOS, Linux, Windows
 KNOWN={"com.google.chrome":("Google/Chrome","google-chrome","Google/Chrome"),"com.microsoft.edgemac":("Microsoft Edge","microsoft-edge","Microsoft/Edge"),"com.brave.browser":("BraveSoftware/Brave-Browser","BraveSoftware/Brave-Browser","BraveSoftware/Brave-Browser"),"org.chromium.chromium":("Chromium","chromium","Chromium")}

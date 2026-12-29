@@ -7,14 +7,21 @@ checks each one, and calls the model only where the screen is not as expected.
 goal      what is to be done                       values   the data to enter, by name; only these change from one time to the next
 background  what the conversation knows about it   expect   texts that should be on the screen at the end; the program looks for them, the model is not told
 skill     a short, stable name for this kind of job; without it nothing is remembered       allow    names of buttons that may be pressed although they cannot be undone"""
-import collections, difflib, fcntl, json, os, random, re, subprocess, sys, threading, time
+import collections, difflib, json, os, random, re, subprocess, sys, threading, time
 from pathlib import Path
 sys.path.insert(0,str(Path(__file__).resolve().parent.parent/"bench"))
 from delta import DeltaLoop
 from controls import short
 from realdesk import RealDesk, CH
 from hold import Hold
-BOOK=Path(os.environ.get("HAND_BOOK") or Path(os.environ.get("XDG_DATA_HOME") or Path.home()/".local/share")/"computer-use-hand"/"skills.json")
+BOOK=Path(os.environ.get("HAND_BOOK") or Path(os.environ.get("XDG_DATA_HOME") or os.name=="nt" and os.environ.get("LOCALAPPDATA") or Path.home()/".local/share")/"computer-use-hand"/"skills.json")
+def alone(f):
+    """Waits until no other program holds this open file, then holds it until it is closed."""
+    if os.name!="nt": import fcntl; return fcntl.flock(f,fcntl.LOCK_EX)
+    import msvcrt
+    while True:
+        try: f.seek(0); return msvcrt.locking(f.fileno(),msvcrt.LK_LOCK,1)          # gives up after ten seconds
+        except OSError: pass
 RISK=re.compile(r"\b(delete|remove|erase|discard|send|submit|pay|buy|purchase|publish|post|transfer|approve|reject|confirm|sign(?! (in|out|on|up|me)\b)|cancel (order|subscription|account)|unsubscribe|checkout|place order)\b|删除|移除|清空|发送|提交|付款|支付|购买|发布|转账|审批|批准|拒绝|确认|签署|注销|转交|^(发起|同意|撤销)$",re.I)
 FIELD=("password text","entry","text","combo box","spin button","check box","radio button","switch"); PRESS=("push button","button","link","page tab","menu item","toggle button","menu","list item","tree item")
 flat=lambda t:" ".join(str(t).replace("\ufffc"," ").split())
@@ -97,9 +104,9 @@ class Book:
     def fresh(s):
         """Take in what another conversation has learned meanwhile."""
         t=s.path.stat().st_mtime_ns if s.path.exists() else None
-        if t and t!=s.at: s.all=json.loads(s.path.read_text()); s.at=t
+        if t and t!=s.at: s.all=json.loads(s.path.read_text("utf-8")); s.at=t
     def save(s):
-        with s.lock: s.path.parent.mkdir(parents=True,exist_ok=True); t=s.path.with_suffix(".new"); t.write_text(json.dumps(s.all,indent=1,ensure_ascii=False)); t.replace(s.path); s.at=s.path.stat().st_mtime_ns
+        with s.lock: s.path.parent.mkdir(parents=True,exist_ok=True); t=s.path.with_suffix(".new"); t.write_text(json.dumps(s.all,indent=1,ensure_ascii=False),"utf-8"); t.replace(s.path); s.at=s.path.stat().st_mtime_ns
     def ready(s,key,values):
         """The known way for these values. One that only fills in may also be used with more or fewer values: it fills in the fields it is sure of."""
         W=[w for w in s.all.get(key,[]) if w["state"]=="ready"]; V={every(k) for k in values}; w=next((w for w in W if "sure" in w),None)
@@ -420,20 +427,20 @@ class Hand:
         notes=[{"id":x["id"],"text":x["text"]} for x in s.noted(r)]; return {"title":(r.get("more") or {}).get("title",""),**({"what the user said earlier about filling this in, follow it unless they say otherwise now":notes} if notes else {}),**({"the user corrected this before, take care":C["corrected"]} if C.get("corrected") else {}),"fields":out,**({"only in some cases":later} if later else {}),**({"filled in from these sources before; read the same ones, or for a new case the ones of the same kind":before} if before else {}),**({"tables":T} if T else {}),"text":[w for w in dict.fromkeys(page(r)) if w not in known and len(w)>3 and not DULL.match(w)][:40],**({"buttons":s.d.buttons(r)} if hasattr(s.d,"fill") else {})}
     def noted(s,r=None):
         """What the user said earlier about this form, or about all of them. It stays with the form when some of its fields change."""
-        p=s.book.path.with_name("notes.json"); N={every(n) for _,n in named(r or s.loop("").look())}; return [x for x in (json.loads(p.read_text()) if p.exists() else []) if not x["form"] or len(N&{*x["form"]})*2>len(x["form"])]
+        p=s.book.path.with_name("notes.json"); N={every(n) for _,n in named(r or s.loop("").look())}; return [x for x in (json.loads(p.read_text("utf-8")) if p.exists() else []) if not x["form"] or len(N&{*x["form"]})*2>len(x["form"])]
     def note(s,text,replaces=None,everywhere=False):
         """Keep what the user said for the next times. If there are notes already, whoever notes must say which of them the new one takes the place of: a program cannot tell a contradiction from an addition."""
         text=flat(text)[:400]; r=s.loop("").look(); N=sorted({every(n) for _,n in named(r)}); p=s.book.path.with_name("notes.json"); p.parent.mkdir(parents=True,exist_ok=True); show=lambda X:[{"id":x["id"],"text":x["text"]} for x in X]
         with open(p.with_suffix(".lock"),"w") as f:          # other conversations use the same file
-            fcntl.flock(f,fcntl.LOCK_EX); here=s.noted(r); out=[x for x in here if x["id"] in (replaces or [])]
+            alone(f); here=s.noted(r); out=[x for x in here if x["id"] in (replaces or [])]
             if wrong:=[i for i in replaces or [] if i not in {x["id"] for x in here}]: return {"kept":False,"why":f"There is no note {wrong} for this form.","notes":show(here)}
             if not text and not out: return {"kept":False,"why":"The text is empty.","notes":show(here)}
             if text and any(bare(x["text"])==bare(text) for x in here if x not in out): return {"kept":True,"why":"It was noted already.","notes":show(here)}
             if text and not N and not everywhere: return {"kept":False,"why":"No form is open. Open it with `look` first, or say everywhere."}
             if text and here and replaces is None: return {"kept":False,"why":"Not kept yet: there are notes already. Does the new one change, repeat or extend one of them? Then call again with replaces=[its id] and ONE text that says all that holds from now on. If it is about something else, call again with replaces=[].","notes":show(here)}
-            A=json.loads(p.read_text()) if p.exists() else []; top=max((x["id"] for x in A),default=0); A=[x for x in A if x["id"] not in {y["id"] for y in out}]
+            A=json.loads(p.read_text("utf-8")) if p.exists() else []; top=max((x["id"] for x in A),default=0); A=[x for x in A if x["id"] not in {y["id"] for y in out}]
             if text: A.append({"id":top+1,"text":text,"form":None if everywhere else N,"since":time.strftime("%Y-%m-%d"),**({"before":[t for x in out for t in [*x.get("before",[]),x["text"]]][-5:]} if out else {})})
-            p.with_suffix(".new").write_text(json.dumps(A,ensure_ascii=False,indent=1)); p.with_suffix(".new").replace(p); return {"kept":bool(text),**({} if text else {"why":"Forgotten."}),"notes":show(s.noted(r))}
+            p.with_suffix(".new").write_text(json.dumps(A,ensure_ascii=False,indent=1),"utf-8"); p.with_suffix(".new").replace(p); return {"kept":bool(text),**({} if text else {"why":"Forgotten."}),"notes":show(s.noted(r))}
     did=None; anew=False
     def corrected(s,now,C,said=""):
         """The user said something was filled in wrong and it has been put right. What kind of mistake it was shows in the form: the value went to another field, or the field got another value, or it had been left empty."""
@@ -468,10 +475,10 @@ class Hand:
         r=s.loop("").look(); own=auto(r); return [n for (a,n),v in form(r).items() if v not in("",None,False) and a not in("check box","switch","radio button") and every(n) not in own]
     def card(s,r):
         """What is known of this form from earlier times: the choices of its lists and the fields that only came later. A form is known by its headline and its fields."""
-        W=page(r); N={every(n) for _,n in named(r)}; p=s.book.path.with_name("forms.json"); A=json.loads(p.read_text()) if p.exists() else []
+        W=page(r); N={every(n) for _,n in named(r)}; p=s.book.path.with_name("forms.json"); A=json.loads(p.read_text("utf-8")) if p.exists() else []
         return next((c for c in A if c["title"] in W and set(c["names"])<=N and N<=set(c["names"])|set(c["later"])),None) or {"title":next((w for w in W if len(w)>3 and w not in N),""),"names":sorted(N),"later":[],"lists":{}}
     def keep(s,C):
-        with Book.lock: p=s.book.path.with_name("forms.json"); A=[c for c in (json.loads(p.read_text()) if p.exists() else []) if (c["title"],c["names"])!=(C["title"],C["names"])]; p.parent.mkdir(parents=True,exist_ok=True); p.with_suffix(".new").write_text(json.dumps([*A,C],ensure_ascii=False,indent=1)); p.with_suffix(".new").replace(p)
+        with Book.lock: p=s.book.path.with_name("forms.json"); A=[c for c in (json.loads(p.read_text("utf-8")) if p.exists() else []) if (c["title"],c["names"])!=(C["title"],C["names"])]; p.parent.mkdir(parents=True,exist_ok=True); p.with_suffix(".new").write_text(json.dumps([*A,C],ensure_ascii=False,indent=1),"utf-8"); p.with_suffix(".new").replace(p)
     def press(s,names,allow=()):
         """Buttons of a native program, one after the other, by their names. Stops before one that needs the user's OK, and at the first that does not do anything."""
         done=[]; r={}

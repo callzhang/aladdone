@@ -24,7 +24,7 @@ jobs:
           F=$(ls dist/aladdone-* 2>/dev/null || true); S=$([ -z "$F" ] || shasum -a 256 "$F" | cut -d' ' -f1)
           if [ -n "$S" ] && grep -q "$S" install.sh; then echo "THE CANDIDATE $S"; else
             echo "BUILT HERE"; rm -rf dist; python pack/build.py one >build.log 2>&1 || { tail -30 build.log; exit 1; }; F=$(ls dist/aladdone-*); S=$(shasum -a 256 "$F" | cut -d' ' -f1); fi
-          sed "s/^ $(uname -s)-$(uname -m)) SUM=[0-9a-f]*/ $(uname -s)-$(uname -m)) SUM=$S/" install.sh > mine.sh; grep -c "$S" mine.sh
+          python pack/build.py sums dist --some; cp install.sh mine.sh; grep -c "$S" mine.sh
           cat > person.py <<'Y'
           import pty,sys; sys.exit(pty.spawn(["sh","mine.sh",*sys.argv[1:]])>>8)
           Y
