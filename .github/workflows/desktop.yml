@@ -1,7 +1,7 @@
 # Programs outside the browser: installed as a user does it, then used, on a test Mac.
 name: desktop
 on: { push: { branches: [desktop] }, workflow_dispatch: }
-permissions: { contents: read }
+permissions: { contents: read, actions: read }
 concurrency: { group: "${{ github.ref }}", cancel-in-progress: true }
 jobs:
   probe:
@@ -17,9 +17,13 @@ jobs:
         with: { node-version: "22" }
       - run: npm install -g --silent @anthropic-ai/claude-code && claude --version
       - run: swiftc -O pack/desktop/form.swift -o form
-      - name: The program of this commit, and the installer for it
+      - name: The program that the installer names, if it has been built by package.yml; else the one of this commit
+        env: { GH_TOKEN: "${{ github.token }}" }
         run: |
-          python pack/build.py one >build.log 2>&1 || { tail -30 build.log; exit 1; }; F=$(ls dist/aladdone-*); S=$(shasum -a 256 "$F" | cut -d' ' -f1)
+          gh run download "$(gh run list -w package.yml -b package -L1 --json databaseId --jq '.[0].databaseId')" -n "program-${{ matrix.os }}" -D dist || true
+          F=$(ls dist/aladdone-* 2>/dev/null || true); S=$([ -z "$F" ] || shasum -a 256 "$F" | cut -d' ' -f1)
+          if [ -n "$S" ] && grep -q "$S" install.sh; then echo "THE CANDIDATE $S"; else
+            echo "BUILT HERE"; rm -rf dist; python pack/build.py one >build.log 2>&1 || { tail -30 build.log; exit 1; }; F=$(ls dist/aladdone-*); S=$(shasum -a 256 "$F" | cut -d' ' -f1); fi
           sed "s/^ $(uname -s)-$(uname -m)) SUM=[0-9a-f]*/ $(uname -s)-$(uname -m)) SUM=$S/" install.sh > mine.sh; grep -c "$S" mine.sh
           cat > person.py <<'Y'
           import pty,sys; sys.exit(pty.spawn(["sh","mine.sh",*sys.argv[1:]])>>8)

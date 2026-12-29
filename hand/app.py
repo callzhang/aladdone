@@ -96,11 +96,12 @@ class App(Live):
         if not a: a=s.c.call("launch_app",name=name)
         if not a.get("pid"): raise NoApp(f'The program "{name}" was not found. {flat(a.get("says"))[:300]}')
         s.pid=a["pid"]; s.name=name
-        for i in range(40):
-            W=[w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer") and (not title or title.lower() in (w["title"] or s.titled(s.c.call("get_window_state",pid=s.pid,window_id=w["window_id"],include_screenshot=False,tree_format="elements",max_elements=5))).lower())]
+        end=time.time()+10; late=time.time()+2; name_=lambda w:flat(w["title"]) or s.titled(s.c.call("get_window_state",pid=s.pid,window_id=w["window_id"],include_screenshot=False,tree_format="elements",max_elements=5))
+        while True:
+            all_=[w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer")]; T=[name_(w) for w in all_] if title else []; W=[w for w,t in zip(all_,T) if title.lower() in t.lower()] if title else all_
             if W: break
+            if time.time()>(late if all_ else end): raise NoApp(f'"{name}" has no window'+(f' called "{title}".'+(f" It has: {', '.join(t for t in T if t)[:300]}." if any(T) else "") if title else "."))
             time.sleep(.25)
-        else: raise NoApp(f'"{name}" has no window'+(f' called "{title}".' if title else "."))
         w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.turn(w)
     def titled(s,g):
         """The title of a window; without the permission to record the screen Cua Driver has it only among the controls."""
