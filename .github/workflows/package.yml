@@ -1,4 +1,4 @@
-# Builds the program for each system on that system, tries it there in a real Chrome, and puts all into one bundle. A tag v* makes a release of it.
+# Builds the program for each system on that system, tries it there in a real Chrome, and makes the bundle and the installers that belong to them. Nothing is published.
 name: package
 on:
   push: { branches: [package], tags: ["v*"] }
@@ -20,9 +20,9 @@ jobs:
       - run: python pack/build.py one
       - run: |
           "$(ls dist/aladdone-*)" --version
-          [ "$RUNNER_OS" = Windows ] || ls "/Applications/Google Chrome.app" >/dev/null 2>&1 && "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version || google-chrome --version
+          case $RUNNER_OS in macOS) "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome" --version;; Linux) google-chrome --version;; esac
       - name: The finished program in an open Chrome
-        run: python pack/check.py "$PWD/$(ls dist/aladdone-*)"
+        run: P="$PWD/$(ls dist/aladdone-*)"; [ "$RUNNER_OS" != Windows ] || P=$(cygpath -w "$P"); python pack/check.py "$P"
         timeout-minutes: 4
       - name: The default browser, with Chrome's question
         if: runner.os == 'macOS'
@@ -60,5 +60,6 @@ jobs:
       - uses: actions/download-artifact@v4
         with: { path: programs }
       - run: python3 pack/build.py sums programs          # the checksums into the bundle and both installers; copy these files into the release commit
+      - run: python3 pack/upgrade.py          # an update over an older version
       - uses: actions/upload-artifact@v4
         with: { name: release, path: "dist/aladdone.mcpb\ninstall.sh\ninstall.ps1\npack/programs.txt" }
