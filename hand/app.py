@@ -50,7 +50,7 @@ class Driver:
 class App(Live):
     """The window of one program, used like the window in the browser (Live)."""
     def __init__(s,name):
-        s.W,s.H=1280,720; s.dead=None; s.over=False; s.said=[]; s.held=[]; s.at=(0,0); s.last={}; s.next={}; s.c=Driver(); s.open(name)
+        s.W,s.H=1280,720; s.dead=None; s.over=False; s.said=[]; s.held=[]; s.at=(0,0); s.last={}; s.c=Driver(); s.open(name)
     def open(s,name):
         """The window of a program that runs, else the program is started. NAME or NAME/WINDOW TITLE."""
         name,_,title=name.partition("/"); same=lambda x:flat(x.get("name")).lower()==name.lower() or (x.get("bundle_id") or "").lower()==name.lower()
@@ -67,14 +67,16 @@ class App(Live):
         w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.turn(w)
     def read(s):
         """The window as the list that page.js gives of a page."""
-        for wait in(4000,8000,15000):          # a busy program gives a part of its window, or nothing at all
+        end=time.time()+40
+        for wait in(4000,8000,*[15000]*20):          # a busy program gives a part of its window, or nothing at all
+            if time.time()>end: wait=0; break
             g=s.c.call("get_window_state",pid=s.pid,window_id=s.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=wait); E=g.get("elements")
             if not g["ok"] or E and not(g.get("truncated") and len(E)<1500): break
-            time.sleep(.3)
-        else: raise NoApp(f'"{s.name}" does not answer: its window could only be read in part. Nothing was done with it; try again when it is less busy.')
+            time.sleep(.5)
+        if not wait: raise NoApp(f'"{s.name}" does not answer: its window could only be read in part ({len(E or [])} controls). What was entered or pressed before stays as it is; look at it again when it is less busy.')
         if not g["ok"] and not any(w["window_id"]==s.win for w in s.c.call("list_windows",pid=s.pid).get("windows") or []): s.dead=f'The window of "{s.name}" was closed.'; raise NoApp(s.dead)
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
-        f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; s.prev={}; seen={}; before=""; s.idle=[flat(e.get("label")) for e in g.get("observations") or [] if ROLE.get(role(e)) in PRESS and flat(e.get("label"))]          # buttons that Cua Driver shows but cannot press
+        f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; s.prev={}; s.own={}; seen={}; before=""; s.idle=[flat(e.get("label")) for e in g.get("observations") or [] if ROLE.get(role(e)) in PRESS and flat(e.get("label"))]          # buttons that Cua Driver shows but cannot press
         for e in [*(g.get("observations") or []),*E]:          # words that cannot be operated are listed apart
             if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))) and not re.fullmatch(r"_NS:\d+",t): lab.append((t,f(e))); web.append([t,True])
         def beside(b):
@@ -87,34 +89,36 @@ class App(Live):
             if not r or not b["w"] or not b["h"] or (r=="push button" and not flat(e.get("label"))): continue
             name=flat(e.get("label")); v=e.get("value"); x0,y0=b["x"]-s.box["x"],b["y"]-s.box["y"]
             if r in FIELDS and r not in TICK:
-                own=name; name=beside(b) or name
-                if name==own and own and own==flat(v): name=s.next.get((s.win,before),name)          # without a label of its own a filled field is called by what it holds: it keeps the name it had when it was empty
-                elif name: s.next[s.win,before]=name
+                own=flat(e.get("placeholder")); name=beside(b) or (own if own and name==flat(v) else name)          # a filled field without a label is called by what it holds
             name=name.rstrip(":： *＊") or name; n=len(out); x={"role":r,"name":name,"box":[int(x0),int(y0),int(x0+b["w"]),int(y0+b["h"])],"web":True,"k":n,"off":e.get("enabled") is False,"foc":False,"sel":bool(e.get("selected")),"on":False}
             if r in FIELDS:
                 if r in TICK: v=e["checked"] if isinstance(e.get("checked"),bool) else flat(v).lower() in("1","true","on","yes")
                 else: v=BLIND if v is None and role(e)=="datetimearea" else flat(v); x["text"]=v
-                c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); key=name+(f"#{c}" if c>1 else ""); s.tok[r,key]=e["element_token"]; s.prev[r,key]=before; before=key
+                c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); key=name+(f"#{c}" if c>1 else ""); s.tok[r,key]=e["element_token"]; s.prev[r,key]=before; before=key; s.own[r,key]=bool(v) and name==v
             else: web.append([name,True])
             x["t"]=e["element_token"]; out.append(x)
         s.last={"apps":[[s.name,"app"]],"items":out,"doc":[],"page":{},"more":{"title":flat(g.get("window_title"))},"say":[],"boxes":[],"web":web,"low":[],"form":form,"nodes":len(E),"cut":bool(g.get("truncated")),"ms":0}; return s.last
     def fill(s,r,name,want):
         """Give this field this value, and look whether it holds it. What went wrong, or None."""
         from hand import form
-        says=""; tried=False; prev=None; lost=f'"{want}" was entered in "{name}", but the window changed and this field cannot be found any more. It may hold only a part of it: the user looks.'
+        says=""; lost=f'"{want}" was entered in "{name}", but the window changed and this field cannot be found any more. It may hold only a part of it: the user looks.'
+        f=form(s.read()); was={k for k in s.own if s.own[k]}
+        def mine(f):
+            """This field; also when the program rebuilt it while it was filled and it is now called by what it holds."""
+            if (r,name) in f and (f[r,name]==want or s.prev[r,name]==prev and f[r,name]!=start): return r,name
+            K=[k for k in f if s.own.get(k) and k not in was and k[0]==r and isinstance(want,str) and want.startswith(f[k])]
+            return K[0] if len(K)==1 else (r,name) if (r,name) in f and s.prev[r,name]==prev and not K else None
+        prev=s.prev.get((r,name)); start=f.get((r,name)); k=(r,name) if (r,name) in f else None
         for i in range(2):
-            f=form(s.read()); t=s.tok.get((r,name))
-            if tried and s.prev.get((r,name))!=prev: t=None          # the window was rebuilt: this may be another field of the same name
-            prev=s.prev.get((r,name))
-            if not t: return lost if tried else f'The field "{name}" is not in this window.'
-            if f.get((r,name))==want: return
-            if f.get((r,name))==BLIND: return f'"{name}" was left as it is: what this field holds cannot be read, so a wrong date would not be noticed. The user enters it.'
-            a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=t) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=t,value=str(want)); says=flat(a["says"])[:200]; tried=True
+            if not k: return lost if i else f'The field "{name}" is not in this window.'
+            if f[k]==want: return
+            if f[k]==BLIND: return f'"{name}" was left as it is: what this field holds cannot be read, so a wrong date would not be noticed. The user enters it.'
+            a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=s.tok[k]) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=s.tok[k],value=str(want)); says=flat(a["says"])[:200]
             for _ in range(6):
-                v=form(s.read()).get((r,name))
-                if v==want or r=="password text" and len(v or "")==len(want): return
+                f=form(s.read()); k=mine(f); v=f[k] if k else None
+                if k and (v==want or r=="password text" and len(v or "")==len(want)): return
                 time.sleep(.1)
-        if v is None: return lost
+        if not k: return lost
         return f'The field "{name}" could not be set to "{want}"; it holds "{"dots" if r=="password text" else v}".'+(f" ({says})" if says and not a["ok"] else "")
     def js(s,q):
         """What the reader of a page is asked, answered for this window."""
