@@ -6,17 +6,17 @@ ROOT=Path(__file__).resolve().parent.parent; OUT=ROOT/"dist"; VERSION=(ROOT/"pac
 ABOUT="Fills in web forms, works through web pages and tests web apps in your own browser, and learns from repeats and corrections."; URL="https://github.com/callzhang/aladdone"
 def one():
     n=f"aladdone-{platform.system()}-{platform.machine()}"; end=".exe" if os.name=="nt" else ""; data=lambda a,b:["--add-data",f"{ROOT/a}{os.pathsep}{b}"]
-    subprocess.run([sys.executable,"-m","PyInstaller","--onefile","--clean","--noconfirm","--name",n,"--distpath",OUT,"--workpath",OUT/"work","--specpath",OUT/"work","--paths",ROOT/"hand","--paths",ROOT/"bench",*data("hand/page.js","."),*data("pack/VERSION","."),"--copy-metadata","mcp","--python-option","X utf8=1",
+    subprocess.run([sys.executable,"-m","PyInstaller","--onefile","--clean","--noconfirm","--name",n,"--distpath",OUT,"--workpath",OUT/"work","--specpath",OUT/"work","--paths",ROOT/"hand","--paths",ROOT/"bench",*data("hand/page.js","."),*data("hand/voice.html","."),*data("pack/VERSION","."),"--copy-metadata","mcp","--python-option","X utf8=1",
         *(x for m in("tkinter","PIL.ImageTk","PIL.AvifImagePlugin","numpy.f2py","numpy.testing","pytest") for x in("--exclude-module",m)),ROOT/"hand/server.py"],check=True)
     print(n,round((OUT/(n+end)).stat().st_size/1e6),"MB")
 def start():
     """The small bundle that is the plugin: scripts that start the program of the computer they are on, and download it if it is not there."""
     c=lambda t,d,**k:{"type":"string","title":t,"description":d,"required":False,"default":"",**k}
     m={"manifest_version":"0.3","name":"aladdone","display_name":"Aladdone","version":VERSION,"description":ABOUT,"author":{"name":"The Aladdone authors","url":URL},"repository":{"type":"git","url":URL},"license":"Apache-2.0",
-        "server":{"type":"binary","entry_point":"start.sh","mcp_config":{"command":"/bin/sh","args":["${__dirname}/start.sh"],"env":{"LLM_URL":"${user_config.llm_url}","LLM_MODEL":"${user_config.llm_model}","LLM_API_KEY":"${user_config.llm_key}"},
+        "server":{"type":"binary","entry_point":"start.sh","mcp_config":{"command":"/bin/sh","args":["${__dirname}/start.sh"],"env":{"LLM_URL":"${user_config.llm_url}","LLM_MODEL":"${user_config.llm_model}","LLM_API_KEY":"${user_config.llm_key}","ASR_MODEL":"${user_config.asr_model}"},
             "platform_overrides":{"win32":{"command":"powershell.exe","args":["-NoProfile","-ExecutionPolicy","Bypass","-File","${__dirname}/start.ps1"]}}}},
         "compatibility":{"platforms":["darwin","linux","win32"]},
-        "user_config":{"llm_url":c("Model address","Only for pressing buttons and testing; filling in forms works without. An OpenAI-compatible address of a model that sees pictures, ending in /v1."),"llm_model":c("Model name","The name of that model."),"llm_key":c("Model key","The key of that address, if it needs one.",sensitive=True)}}
+        "user_config":{"llm_url":c("Model address","Only for pressing buttons and testing; filling in forms works without. An OpenAI-compatible address of a model that sees pictures, ending in /v1."),"llm_model":c("Model name","The name of that model."),"asr_model":c("Speech model name","Only for operating a page by speaking. A model for speech recognition at the same address (/audio/transcriptions)."),"llm_key":c("Model key","The key of that address, if it needs one.",sensitive=True)}}
     OUT.mkdir(exist_ok=True); f=OUT/"aladdone.mcpb"
     with zipfile.ZipFile(f,"w",zipfile.ZIP_DEFLATED) as z:
         for n,b in (("manifest.json",json.dumps(m,indent=1).encode()),*((p.name,p.read_bytes()) for p in(ROOT/"LICENSE",ROOT/"pack/VERSION",ROOT/"pack/programs.txt",ROOT/"pack/start.sh",ROOT/"pack/start.ps1"))):

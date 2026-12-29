@@ -105,13 +105,17 @@ def one(app,kind,mode,seed,gate,limit=30,calls=12):
         if mode=="hand": HAND[app,kind](a,d); time.sleep(.5); ok,bad=a.result(d); return {"app":app,"kind":kind,"ok":ok,"bad":bad,"task":task,"got":getattr(a,"got",None)}
         with gate:
             L=DeltaLoop(d,mode,task); L.history=[]; L.log=[]; L.NONCE=random.randrange(256); L.shown=[]; L.PACE=.5; L.used=[]; L.reports=[]; s=last=time.time(); idle=0; L.until=s+limit
+            deep=mode=="autocheck5"; deep and L.plan()
             lost=0           # autocheck2: only w counts as finished, and not before anything was done; three replies in a row without a command that works end the run
             while idle<2 and lost<3 and (L.same<7 or not L.NEW) and len(L.log)<calls and time.time()<L.until:
                 x=L.acts; L.step(); last=time.time() if L.acts>x else last
+                if deep:
+                    if L.done(L.acts>x): break
+                    lost=0 if L.acts>x else lost+1; continue
                 if L.NEW: idle=idle+1 if L.fin and L.history else 0; lost=0 if L.acts>x or L.fin and L.history else lost+1
                 else: idle=0 if L.acts>x else idle+1
             e=time.time()
-        ok,bad=a.result(d); return {"app":app,"kind":kind,"mode":mode,"seed":seed,"task":task,"ok":ok,"bad":bad,"saved":getattr(d,"saved",None),"secs":last-s,"total_s":e-s,"why":L.reader and L.reader.why,"replies":[x[1][:200] for x in L.shown],"acts":L.history,"used":L.used,"reports":L.reports,"got":getattr(a,"got",None),"calls":[{k:c.get(k) for k in ("total","ttft","tokens","out","list","how","ax_ms","base")} for c in L.log]}
+        ok,bad=a.result(d); return {"app":app,"kind":kind,"mode":mode,"seed":seed,"task":task,"ok":ok,"bad":bad,"saved":getattr(d,"saved",None),"secs":last-s,"total_s":e-s,"why":L.reader and L.reader.why,"replies":[x[1][:200] for x in L.shown],"acts":L.history,"used":L.used,"thoughts":L.thoughts,"reports":L.reports,"got":getattr(a,"got",None),"calls":[{k:c.get(k) for k in ("total","ttft","tokens","out","list","how","ax_ms","base")} for c in L.log]}
     finally:
         if L and L.reader: L.reader.close()
         d.close()

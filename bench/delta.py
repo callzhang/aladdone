@@ -10,6 +10,7 @@ auto   skip; the harness picks per screen: 960x540 plus the app's list of contro
        checked and typed again if letters came out of order; cells off the screen can be reached; commands o (open) and s (select); the words of a dialog are read; w only means finished;
        autocheck3: as autocheck2, with the rest of the mouse: r (right click), a (ctrl+click), d (drag), scroll; buttons stay down for a moment; places of menu items put right;
        autocheck4: as autocheck3, with the faults found by comparing with OSWorld's agent put right: places in dialogs and open lists, the list before the picture, all steps so far, what is further down a page;
+       autocheck5: as autocheck4, and the model thinks at the three moments that decide: how to go about it before the first step, whether it is really done when it says so, and what else to try when nothing moves;
        autocheck-nopar: as autocheck, but without the paragraphs of a text document in the list;
        autocheck: after each step the model is also told what really changed; else the screen enlarged as in up"""
 import argparse, base64, io, json, os, random, re, threading, time, urllib.request
@@ -78,7 +79,40 @@ class Quiet:
         return any(n>1 for t,n in s.t if a-.05<=t<=b+.05)
 class DeltaLoop(micro.Loop):
     prev=None; force=True; seen=-1; NONCE=0; shown=[]; beats=0; history=None; until=float("inf"); zoom=None; looks=0; outs=0; ctl=None; reader=None; log=None; PACE=0; used=(); chain=False; last=None; reps=0; did=False; fin=False; opened=""; same=0; note=""; skipped=None; report=""; reports=()
-    NEW=property(lambda s:s.mode in("autocheck2","autocheck3","autocheck4")); MOUSE=property(lambda s:s.mode in("autocheck3","autocheck4")); HAND=property(lambda s:s.mode=="autocheck4"); came=None; extra=""; MOST=200          # tokens of one reply
+    NEW=property(lambda s:s.mode in("autocheck2","autocheck3","autocheck4","autocheck5")); MOUSE=property(lambda s:s.mode in("autocheck3","autocheck4","autocheck5")); HAND=property(lambda s:s.mode in("autocheck4","autocheck5")); came=None; extra=""; thoughts=(); todo=""; since=mute=checks=stuck=0; began=None; MOST=200          # tokens of one reply
+    # ---- autocheck5: the moments that decide
+    def think(s,ask,most=3000):
+        """One question to the model with its thinking on, about the screen as it is now at full size. Everything it needs is in the question; its thoughts are not kept."""
+        im=s.d.grab(); s.reader and (setattr(s,"ctl",s.reader.read())); b=io.BytesIO(); im.save(b,"JPEG",quality=85)
+        did="\n".join(f"{i+1}. {h}"+(f" -> {s.came[i]}" if s.came and i in s.came else "") for i,h in enumerate(s.history or []))
+        text=(s.ctl.text+"\n\n" if s.ctl else "")+(f"Done so far, oldest first, and what came of it:\n{did}\n\n" if did else "")+f"The task: {s.task}\n\n{ask}"
+        t=time.perf_counter(); r=H.post(URL,json={"model":MODEL,"temperature":0,"max_tokens":most,"chat_template_kwargs":{"enable_thinking":True},"messages":[{"role":"user","content":[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+base64.b64encode(b.getvalue()).decode()}},{"type":"text","text":text}]}]}); j=r.json()
+        if r.status_code!=200: raise RuntimeError(str(j)[:300])
+        u=j["usage"]; a=(j["choices"][0]["message"].get("content") or "").split("</think>")[-1].strip()
+        (s.log if s.log is not None else CALLS).append({"ttft":None,"total":(time.perf_counter()-t)*1e3,"base":r.headers.get("x-litellm-model-api-base"),"tokens":u["prompt_tokens"],"out":u["completion_tokens"],"list":bool(s.ctl),"how":"thinks"}); s.thoughts=[*s.thoughts,a]; return a
+    def plan(s):
+        a=s.think("You operate this program with mouse and keyboard. Before the first step: how is this done in this program? Answer with at most six short lines: the shortest reliable way (menu paths, dialogs, keys, by their names), what could be hit by mistake and has to stay as it is, and in the last line what the screen shows when it is really done. If there are several ways, take the one with the fewest places to aim at. No introduction.")
+        if a: s.extra+="\n\nHow to go about it, thought out before the start. If the screen shows otherwise, the screen is right:\n"+a[:1500]
+    def done(s,acted):
+        """After each step: True if the task is over. Thinks when the model says so, and when nothing moves."""
+        if s.fin and s.history:
+            if s.todo and not s.since:          # it was told what is missing and did nothing about it
+                s.fin=False; s.force=True; s.mute+=1; s.mute==2 and s.advice(); return s.mute>3
+            if s.checks>=3 or s.finished(): return True
+            s.checks+=1; s.since=s.mute=0; return False
+        s.since+=acted
+        if s.stuck<2 and (s.same>=3 or len(s.history)>5 and len(set(s.history[-6:]))<=2): s.stuck+=1; s.advice()
+        return False
+    def finished(s):
+        """The model has said it is done. True if a second look agrees; otherwise the next step is told what is missing."""
+        s.reader and s.reader.read(); c=s.reader.check(False,True,"","") if s.reader else ""; c=c.split("\nThe task:")[0].replace("You said the task is finished. ","")
+        a=s.think((c+"\n\n" if c else "")+"Someone else did these steps and says the task is finished. Often that is not so: the step had no effect, hit the neighbouring item, covers only a part, or waits in a dialog or a box for OK or Enter. Compare what the task asks for with what is on the screen now, item by item. If the screen does not show whether it worked, it is not finished: say where to look.\nAnswer with the first line DONE or NOT DONE, and if it is not done, one or two sentences: what is wrong or not shown, and the next step.")
+        if a.upper().lstrip("*# ").startswith("DONE") or not a: return True
+        s.todo=re.sub(r"^\W*NOT DONE\W*","",a,flags=re.I)[:600]; s.fin=False; s.force=True; return False
+    def advice(s):
+        a=s.think("The last steps led nowhere. What is the reason, and which other way leads to the goal? Answer with at most three short sentences that name the next steps. Do not suggest what has been tried already.")
+        s.todo=""
+        if a: s.note="Nothing moved with the last steps. Another way: "+a[:600]; s.force=True; s.same=0
     def rules(s):
         if s.NEW: return (LIVE2.replace("t TEXT ",(PICK3 if s.MOUSE else PICK2)+"\nt TEXT ") if s.ctl else LIVE2.replace("t TEXT ",BARE+"\nt TEXT ") if s.MOUSE else LIVE2)+"\nReply with command lines only, never with sentences."
         return LIVE.replace("w          nothing",LOOK[s.mode]+"\nw          nothing")+WHEN[s.mode] if s.mode in LOOK else LIVE.replace("t TEXT ",PICK+"\nt TEXT ")+"\nReply with command lines only, never with sentences." if s.ctl else LIVE+("\nReply with command lines only, never with sentences." if s.history is not None else "")
@@ -87,7 +121,8 @@ class DeltaLoop(micro.Loop):
         b=io.BytesIO(); im.save(b,"JPEG",quality=q); v=s.ver; c=[{"type":"image_url","image_url":{"url":"data:image/jpeg;base64,"+base64.b64encode(b.getvalue()).decode()}}]
         if s.HAND and s.history: note=(note+"\n" if note else "")+"All your steps so far, oldest first, and what came of them:\n"+"\n".join(f"{i+1}. {h}"+(f" -> {(s.came or {})[i]}" if i in (s.came or {}) else "") for i,h in list(enumerate(s.history))[-40:])+"\nDo not repeat a step that worked; continue with the next one, or emit w if the task is finished."
         elif s.history: note=(note+"\n" if note else "")+"You already did, oldest first: "+"; ".join(s.history[-6:])+". Do not repeat a step that worked; continue with the next one, or emit w if the task is finished."
-        if s.ctl and s.report: note=s.report+("\n\n"+note if note else "")
+        if s.todo: note="The task is NOT finished. Someone who looked at the result says what is missing: "+s.todo+("\nDo that now, step by step, with commands for what is on this screen. w is not allowed in this reply." if not s.since else "\nIf that is done now, emit w; else go on.")+("\n\n"+note.replace(", or emit w if the task is finished","") if note else "")
+        if s.ctl and s.report and not (s.todo and "said the task is finished" in s.report): note=s.report+("\n\n"+note if note else "")
         if s.ctl and s.HAND: c.insert(0,{"type":"text","text":s.ctl.text})          # after the picture the list spoils the coordinates the model gives
         elif s.ctl: note=s.ctl.text+("\n\n"+note if note else "")
         if note: c.append({"type":"text","text":note})
@@ -243,6 +278,7 @@ class DeltaLoop(micro.Loop):
             nonlocal acted
             if s.HAND: l=re.sub(r"^\s*([craod]|scroll)\s+X\s*(\d+)[ ,]+Y\s*(\d+)",r"\1 \2 \3",l)          # "c X 541 Y 461"
             if s.ver!=v or s.zoom: return
+            if s.began and l.strip()!="w": s.began()
             if s.skipped is not None:
                 if l.strip() and l.strip()!="w": s.skipped.append(l.strip())
                 return

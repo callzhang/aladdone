@@ -27,12 +27,12 @@ def main():
         cmd=command(plugin); env={k:v for k,v in os.environ.items() if k in("PATH","LANG","DISPLAY","ALADDONE_FROM")}
         def home(n): h=d/n; h.mkdir(); return {**env,"HOME":str(h)},h/".local/share/aladdone-app"
         e,_=home("one"); print("nothing there, three conversations at once"); assert anyio.run(together,cmd,e,3)==[7,7,7]
-        print("already there"); assert anyio.run(tools,cmd,e)==7
+        print("already there"); assert anyio.run(tools,cmd,e)==8
         e,app=home("two"); print("given up while it downloads"); p=subprocess.Popen(cmd,env=e,stdin=subprocess.PIPE,stdout=subprocess.PIPE,start_new_session=True); time.sleep(.3)
         for s in (signal.SIGINT,signal.SIGTERM): os.killpg(p.pid,s)
-        p.wait(10); assert anyio.run(tools,cmd,e)==7
+        p.wait(10); assert anyio.run(tools,cmd,e)==8
         e,app=home("three"); print("half a download, a damaged one, and the mark of a download that died"); app.mkdir(parents=True); v=(plugin/"unpacked/VERSION").read_text().strip()
-        (app/f"aladdone.{v}.part").write_bytes((d/"one/.local/share/aladdone-app/aladdone").read_bytes()[:5_000_000]); (app/"aladdone").write_bytes(b"not a program"); (app/"downloading").symlink_to("999999999"); assert anyio.run(tools,cmd,e)==7
+        (app/f"aladdone.{v}.part").write_bytes((d/"one/.local/share/aladdone-app/aladdone").read_bytes()[:5_000_000]); (app/"aladdone").write_bytes(b"not a program"); (app/"downloading").symlink_to("999999999"); assert anyio.run(tools,cmd,e)==8
         assert sorted(x.name for x in app.iterdir())==["aladdone"],list(app.iterdir())
     print("ALL RIGHT: starts on a computer it was not installed on")
 if __name__=="__main__": main()

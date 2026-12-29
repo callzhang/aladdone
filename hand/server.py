@@ -1,12 +1,12 @@
 """Aladdone for a conversation: a connector (MCP, over stdin/stdout) for Claude Code or any other program that speaks it. LLM_API_KEY must be set.
 {"mcpServers":{"aladdone":{"command":"python","args":["…/hand/server.py"],"env":{"LLM_API_KEY":"${LLM_API_KEY}"}}}}"""
 import atexit, json, os, sys, time
-for k in("LLM_URL","LLM_MODEL","LLM_API_KEY"):          # a setting that the user left empty may arrive as its own name
+for k in("LLM_URL","LLM_MODEL","LLM_API_KEY","ASR_MODEL"):          # a setting that the user left empty may arrive as its own name
     if os.environ.get(k,"").startswith("${"): del os.environ[k]
 from typing import Any
 from urllib.parse import urlparse
 import anyio, httpx
-from mcp.server.fastmcp import FastMCP
+from mcp.server.fastmcp import Context, FastMCP
 from hand import Hand, Book, spread
 from live import NoBrowser, wanted
 from app import NoApp
@@ -119,12 +119,41 @@ def confirm_(skill:str,good:bool)->str:
 @M.tool(name="stop")
 def stop_()->str:
     """Stop the job that is running."""
+    if TALK[0]: TALK[0].end()
     if H[0]: H[0].stop()
     return "stopping"
 @M.tool(name="close")
 async def close_()->str:
     """Close the browser of Aladdone, or its window in the user's browser with everything that is filled in there and not sent. Not needed at the end of a conversation."""
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
+TALK=[None]
+@M.tool(name="talk")
+async def talk_(url:str="",background:str="",ctx:Context=None)->str:
+    """The user wants to operate a web page by speaking, live: a small window listens, each sentence is carried out at once, and speaking again interrupts. Call it only when the user asks for that. It lasts until the user ends it there; then this answers with everything that was said and done, and you go on from there.
+
+    url: the page to work on; leave it out for the page that is open. background: what you know from this conversation that helps to understand what the user will say: names, numbers, what it is about. Nothing that may be sent, saved or deleted is pressed without a question and a clear yes of the user."""
+    from voice import Voice, ready
+    if why:=ready(): return json.dumps({"error":why})
+    url=site(url) if url else ""
+    if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
+    said=[]
+    def work():
+        gone(); apart(url or None,AT[0])
+        if url and H[0]: H[0].go(url)
+        elif not H[0]:
+            if not url: return {"error":"No page is open yet; give a url."}
+            begin(url)
+        if url: AT[0]=url
+        TALK[0]=v=Voice(H[0],background,said.append); H[0].beside(v.url); return {}
+    if "error" in (r:=await tried(work)): return json.dumps(r,ensure_ascii=False)
+    v=TALK[0]; n=0
+    try:
+        while not v.over.is_set():
+            await anyio.sleep(.5)
+            if len(said)>n: n=len(said); ctx and await ctx.report_progress(n,message=said[-1][:200])
+            if H[0] and H[0].live and H[0].d.dead: break
+    finally: v.end(); H[0] and H[0].__dict__.pop("think",None); TALK[0]=None
+    return json.dumps(v.result(),ensure_ascii=False)
 if __name__=="__main__":
     if sys.argv[1:]==["--version"]:
         from pathlib import Path

@@ -39,5 +39,5 @@ jobs:
         timeout-minutes: 6
       - name: The browser checks
         shell: pwsh
-        run: cd hand; python test_hand.py own notes
+        run: cd hand; python test_hand.py own
         timeout-minutes: 5

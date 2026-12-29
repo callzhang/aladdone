@@ -116,6 +116,8 @@ class Live:
             except RuntimeError:          # another page has come meanwhile
                 if s.dead or i==2: raise
                 s.world=None; time.sleep(.1)
+    def beside(s,url):
+        t=s.ask("Target.createTarget",None,url=url,newWindow=True,width=420,height=620)["targetId"]; s.mine.append(t)
     # ---- the desktop
     def open(s,url):
         s.said=[]; s.ask("Page.navigate",wait=60,url="about:blank"); r=s.ask("Page.navigate",wait=60,url=url); s.world=None

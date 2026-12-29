@@ -10,6 +10,8 @@ import httpx
 from PIL import Image
 from tokenizers import Tokenizer
 import apptask, newtasks, newtasks2, newtasks3
+try: import newtasks4
+except ImportError: newtasks4=None
 from micro import api_key
 HERE=Path(__file__).parent; R=Path(os.environ.get("RIVALS","rivals")).resolve(); PY=sys.prefix; NODE=str(Path(shutil.which("node") or "/usr/bin/node").resolve()); LOGLEN=1500; LIMIT=150; CALLS=40; FAIR=os.environ.get("FAIR","1")=="1"
 TOK=Tokenizer.from_file(os.environ["QWEN_TOKENIZER"])          # tokenizer.json of the served model
@@ -105,21 +107,21 @@ def rival(who,app,kind,seed,gate):
     finally:
         if m: m.shutdown(); m.server_close()
         d.close()
-def ours(app,kind,seed,gate,who="ours"): return {**apptask.one(app,kind,{"ours2":"autocheck2","ours3":"autocheck3"}.get(who,"autocheck"),seed,gate,limit=LIMIT,calls=CALLS),"mode":who}        # ours2: with the general improvements; ours3: also with the rest of the mouse
+def ours(app,kind,seed,gate,who="ours"): return {**apptask.one(app,kind,{"ours2":"autocheck2","ours3":"autocheck3","ours4":"autocheck4","ours5":"autocheck5"}.get(who,"autocheck"),seed,gate,limit=LIMIT,calls=CALLS),"mode":who}        # ours2: with the general improvements; ours3: also with the rest of the mouse; ours4: faults put right; ours5: thinks where it matters
 def plain(o):
     """The same with every dictionary key as text; a judge may use pairs as keys."""
     return {k if isinstance(k,str) else str(k):plain(v) for k,v in o.items()} if isinstance(o,dict) else [plain(v) for v in o] if isinstance(o,(list,tuple)) else o
-def jobs(name,f):
+def jobs(name,f,per=3):
     K=lambda x:[k for k in apptask.APP[x].kinds if k!="word"]; five=("calc","writer","impress","settings","files"); new=[(x,k) for x in newtasks.APP for k in newtasks.APP[x].kinds]
     if name=="main": return [(x,k,s) for x in five for k in K(x) for s in range(f,f+24//len(K(x)))]
     if name=="new": return [(x,k,s) for s in range(f,f+3) for x,k in new]
-    if name in("new2","new3"): N={"new2":newtasks2,"new3":newtasks3}[name].APP; return [(x,k,s) for s in range(f,f+3) for x in N for k in N[x].kinds]      # written by someone who did not see our program
+    if name in("new2","new3","new4"): N={"new2":newtasks2,"new3":newtasks3,"new4":newtasks4}[name].APP; return [(x,k,s) for s in range(f,f+per) for x in N for k in N[x].kinds]      # written by someone who did not see our program
     if name=="weak": return [("writer","word",s) for s in range(f,f+3)]+[("editor",k,f) for k in apptask.Editor.kinds]      # known weak points of our loop
     if name=="dev": return [(x,k,s) for s in (f-9,f-8) for x in five for k in K(x)]
     return [(x,k,f-10) for x in five for k in K(x)[:2]]
 def main():
-    p=argparse.ArgumentParser(); p.add_argument("--set",default="pilot"); p.add_argument("--who",default="ours,opensky,deskdive,osworld"); p.add_argument("--out",default="rivals.jsonl"); p.add_argument("--first",type=int,default=60); p.add_argument("--gate",type=int,default=2); a=p.parse_args(); g=threading.Semaphore(a.gate); t=time.time(); load=Load(); W=a.who.split(",")
-    J=[(w,*j) for n in a.set.split(",") for j in jobs(n,a.first) for w in random.sample(W,len(W))]; path=HERE.parent/"results"/a.out; done={(r["mode"],r["app"],r["kind"],r["seed"]) for r in map(json.loads,open(path)) if "error" not in r} if path.exists() else set(); J=[j for j in J if j not in done]
+    p=argparse.ArgumentParser(); p.add_argument("--set",default="pilot"); p.add_argument("--who",default="ours,opensky,deskdive,osworld"); p.add_argument("--out",default="rivals.jsonl"); p.add_argument("--first",type=int,default=60); p.add_argument("--per",type=int,default=3); p.add_argument("--gate",type=int,default=2); a=p.parse_args(); g=threading.Semaphore(a.gate); t=time.time(); load=Load(); W=a.who.split(",")
+    J=[(w,*j) for n in a.set.split(",") for j in jobs(n,a.first,a.per) for w in random.sample(W,len(W))]; path=HERE.parent/"results"/a.out; done={(r["mode"],r["app"],r["kind"],r["seed"]) for r in map(json.loads,open(path)) if "error" not in r} if path.exists() else set(); J=[j for j in J if j not in done]
     def go(j):
         for i in range(2):
             try: r=ours(*j[1:],g,j[0]) if j[0].startswith("ours") else rival(*j,g); e=r.get("end",time.time()); return {**r,"load":load.mean(e-r["total_s"],e),"cpu_load":round(os.getloadavg()[0],1)}

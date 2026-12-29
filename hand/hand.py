@@ -647,7 +647,10 @@ class Hand:
                     if role in("push button","button"): return -1,f'"{name}" was pressed and the page did not change.'          # that is the result; pressing again could do it twice
         return len(steps),None
     def stop(s):
-        if s.L: s.L.stop=True; s.L.until=0
+        if s.L: s.L.stop=True; s.L.until=0; s.L.ver+=1          # a reply that is on its way is not carried out any more
+    def beside(s,url):
+        """A small window next to the page, for the user."""
+        if s.live: s.d.beside(url)
     def close(s,tabs=True):
         if s.live: return s.d.close(tabs)
         try: s.L and s.L.reader and s.L.reader.close()

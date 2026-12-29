@@ -31,7 +31,7 @@ jobs:
           def start(**e):
               t=time.time(); o=subprocess.run(["claude","-p","hi","--output-format","stream-json","--verbose"],stdin=subprocess.DEVNULL,capture_output=True,text=True,env={**os.environ,**e}).stdout
               i=next(d for d in map(json.loads,o.splitlines()) if d.get("subtype")=="init"); m=[s["status"] for s in i["mcp_servers"] if "aladdone" in s["name"]]; n=len([t for t in i["tools"] if "aladdone" in t]); print(m,n,"tools",round(time.time()-t,1),"s",flush=True); return m,n
-          a=start(MCP_CONNECTION_NONBLOCKING="0"); start(); assert a==(["connected"],7)
+          a=start(MCP_CONNECTION_NONBLOCKING="0"); start(); assert a==(["connected"],8)
           Y
           python look.py
         timeout-minutes: 3
