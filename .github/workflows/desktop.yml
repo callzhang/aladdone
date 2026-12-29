@@ -1,4 +1,4 @@
-# Try-out: native programs through Cua Driver, on a test Mac.
+# Programs outside the browser: installed as a user does it, then used, on a test Mac.
 name: desktop
 on: { push: { branches: [desktop] }, workflow_dispatch: }
 permissions: { contents: read }
@@ -7,27 +7,51 @@ jobs:
   probe:
     strategy: { fail-fast: false, matrix: { os: [macos-15, macos-15-intel] } }
     runs-on: ${{ matrix.os }}
-    timeout-minutes: 10
+    timeout-minutes: 22
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with: { python-version: "3.13" }
-      - run: pip install -q -r requirements.txt
-      - name: Cua Driver 0.87.0, from its release, checked
-        run: |
-          B=https://github.com/trycua/cua/releases/download/cua-driver-rs-v0.87.0; F=cua-driver-rs-0.87.0-darwin-universal.tar.gz
-          mkdir cua && cd cua && curl -fsSLO $B/$F && curl -fsSLO $B/checksums.txt && grep " .*$F\$" checksums.txt | shasum -a 256 -c && tar xzf $F && cp -R */CuaDriver.app /Applications/ && codesign -dv /Applications/CuaDriver.app 2>&1 | grep -E "Identifier|Authority|Team"
-      - name: The permission a person gives with one click, on this throw-away machine by script
-        run: |
-          DB="/Library/Application Support/com.apple.TCC/TCC.db"; csrutil status; sudo sqlite3 "$DB" ".schema access" | head -30
-          for s in kTCCServiceAccessibility kTCCServiceScreenCapture; do sudo sqlite3 "$DB" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('$s','com.trycua.driver',0,2,4,1,0,'UNUSED',0);"; done
+      - run: pip install -q -r requirements.txt pyinstaller==6.*
+      - uses: actions/setup-node@v4
+        with: { node-version: "22" }
+      - run: npm install -g --silent @anthropic-ai/claude-code && claude --version
       - run: swiftc -O pack/desktop/form.swift -o form
-      - name: Probe
+      - name: The program of this commit, and the installer for it
         run: |
-          D=/Applications/CuaDriver.app/Contents/MacOS/cua-driver; ls /Applications/CuaDriver.app/Contents/MacOS; "$D" --version
-          perl -e 'alarm shift; exec @ARGV' 150 python -u pack/desktop/probe.py || true; screencapture -x screen.png || true
-      - name: The whole way, with our own program
-        run: perl -e 'alarm shift; exec @ARGV' 200 python -u pack/desktop/check.py "$PWD/form"
+          python pack/build.py one >build.log 2>&1 || { tail -30 build.log; exit 1; }; F=$(ls dist/aladdone-*); S=$(shasum -a 256 "$F" | cut -d' ' -f1)
+          sed "s/^ $(uname -s)-$(uname -m)) SUM=[0-9a-f]*/ $(uname -s)-$(uname -m)) SUM=$S/" install.sh > mine.sh; grep -c "$S" mine.sh
+          cat > person.py <<'Y'
+          import pty,sys; sys.exit(pty.spawn(["sh","mine.sh",*sys.argv[1:]])>>8)
+          Y
+          echo "ALADDONE_FROM=file://$PWD/dist" >> $GITHUB_ENV; echo "P=$HOME/.local/share/aladdone-app/aladdone" >> $GITHUB_ENV
+      - name: Without Cua Driver, it says how to get it
+        run: python person.py </dev/null | tr '\r' '\n' | tail -4; python pack/desktop/installed.py "$P" missing
+        timeout-minutes: 3
+      - name: With --desktop, as a person sees it
+        run: |
+          python person.py --desktop </dev/null | tee install.log | tr '\r' '\n' | grep -vE "[0-9]\.[1-9]%|^ *$" | tail -25; grep -q "3/3.*Downloading Cua Driver" install.log; grep -q "100.0%" install.log
+          D=/Applications/CuaDriver.app; codesign -dv $D 2>&1 | grep -E "Identifier|Team"; spctl -a -vv $D 2>&1 | head -4 || true; "$D/Contents/MacOS/cua-driver" telemetry status; claude plugin list
+        timeout-minutes: 4
+      - name: Not allowed yet, it opens the switch
+        run: python pack/desktop/installed.py "$P" blocked "$PWD/form"; sleep 4; screencapture -x switch.png || true; killall "System Settings" UserNotificationCenter || true; pgrep -fl "cua-driver serve|CuaDriver" || echo "nothing left running"
+        timeout-minutes: 3
+      - name: The one switch a person turns on, on this throw-away machine by script; not the one for recording the screen
+        run: |
+          DB="/Library/Application Support/com.apple.TCC/TCC.db"
+          sudo sqlite3 "$DB" "INSERT OR REPLACE INTO access (service,client,client_type,auth_value,auth_reason,auth_version,indirect_object_identifier_type,indirect_object_identifier,flags) VALUES('kTCCServiceAccessibility','com.trycua.driver',0,2,4,1,0,'UNUSED',0);"
+          sudo sqlite3 "$DB" "SELECT service,auth_value FROM access WHERE client='com.trycua.driver'"
+      - name: The installed program fills in, asks, saves
+        run: python pack/desktop/installed.py "$P" works "$PWD/form"; pgrep -fl "CuaDriver" || echo "nothing left running"; screencapture -x after.png || true
+        timeout-minutes: 3
+      - name: The whole way, from source
+        run: perl -e 'alarm shift; exec @ARGV' 240 python -u pack/desktop/check.py "$PWD/form"
+      - name: Again, as an update; and next to a Cua Driver of the user
+        run: |
+          sh mine.sh | tee again.log; grep -q "Cua Driver .* already installed" again.log
+          rm ~/.local/share/aladdone-app/cua-driver.version; sh mine.sh --desktop | tee own.log; grep -q "left as it is" own.log
+      - name: Programs that come with macOS
+        run: perl -e 'alarm shift; exec @ARGV' 150 python -u pack/desktop/probe.py | grep -v "^RAW" || true
       - uses: actions/upload-artifact@v4
         if: always()
-        with: { name: "screen-${{ matrix.os }}", path: screen.png }
+        with: { name: "screen-${{ matrix.os }}", path: "*.png" }

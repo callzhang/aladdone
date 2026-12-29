@@ -1,10 +1,11 @@
 #!/bin/sh
 # Installs Aladdone for Claude Code: downloads the program for this computer, with a progress bar, and registers it as a plugin.
 #   curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh
+#   ... | sh -s -- --desktop          also installs Cua Driver (https://github.com/trycua/cua, MIT), for programs outside the browser; macOS 14 or newer
 #   ... | sh -s -- --config llm_url=http://my-server:8000/v1 --config llm_model=my-model
 # Everything goes to ~/.local/share/aladdone-app. Run it again to update or repair.
 set -eu
-VERSION=0.1.0
+VERSION=0.2.0
 case "$(uname -s)-$(uname -m)" in          # with each release: the SHA-256 of its programs
  Darwin-arm64) SUM=c454ec298e5fbefb8a2a0e378ff407bc6eebd242c3c962a6b2cb8099d10c5b2a; MB=25;;
  Darwin-x86_64) SUM=b9ab15694c26ac0cfc7b6e7e7bf15d6f84c5bd3018819de8dfa198a1387e545d; MB=27;;
@@ -13,20 +14,31 @@ case "$(uname -s)-$(uname -m)" in          # with each release: the SHA-256 of i
 esac
 FILE="aladdone-$(uname -s)-$(uname -m)"; FROM="${ALADDONE_FROM:-https://github.com/callzhang/aladdone/releases/download/v$VERSION}"
 APP="$HOME/.local/share/aladdone-app"; P="$APP/aladdone"
-fail(){ echo "Not installed: $*" >&2; exit 1; }
+WHAT="Not installed"; fail(){ echo "$WHAT: $*" >&2; exit 1; }
 sum(){ if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1; }
+get(){          # URL FILE SUM: with a progress bar; an interrupted download goes on where it stopped
+  [ -f "$2" ] && [ "$(sum "$2")" = "$3" ] || curl -fL --progress-bar --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$2" "$1" || fail "the download stopped. Run the same command again, it goes on from there."
+  [ "$(sum "$2")" = "$3" ] || { rm -f "$2"; fail "the downloaded file is damaged. Run the same command again."; }
+}
+CUA=0.87.0; CUASUM=ab9ba93f21673532bdcd206fffc2626d48056e2499ef7c3c8ec3508e7272a300; CUAAPP=/Applications/CuaDriver.app; CUAOURS="$APP/cua-driver.version"; DESK=; N=$#
+while [ "$N" -gt 0 ]; do A=$1; shift; N=$((N-1)); if [ "$A" = --desktop ]; then DESK=1; else set -- "$@" "$A"; fi; done
+[ ! -f "$CUAOURS" ] || [ ! -d "$CUAAPP" ] || DESK=1          # what came with an earlier --desktop is kept up to date
+if [ -n "$DESK" ]; then
+  [ "$(uname -s)" = Darwin ] || fail "programs outside the browser work on macOS only so far. Without --desktop everything else is installed."
+  [ "$(sw_vers -productVersion | cut -d. -f1)" -ge 14 ] || fail "programs outside the browser need macOS 14 or newer. Without --desktop everything else is installed."
+fi
+OF=${DESK:+3}; OF=${OF:-2}
 command -v claude >/dev/null || fail "Claude Code was not found. Install it first: https://claude.com/claude-code"
 mkdir -p "$APP/plugin/.claude-plugin" "$APP/.claude-plugin"
 
-if [ -f "$P" ] && [ "$(sum "$P")" = "$SUM" ]; then echo "1/2  Aladdone $VERSION is already downloaded"
+if [ -f "$P" ] && [ "$(sum "$P")" = "$SUM" ]; then echo "1/$OF  Aladdone $VERSION is already downloaded"
 else
-  echo "1/2  Downloading Aladdone $VERSION ($MB MB)"          # an interrupted download goes on where it stopped
-  [ -f "$P.$VERSION.part" ] && [ "$(sum "$P.$VERSION.part")" = "$SUM" ] || curl -fL --progress-bar --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$P.$VERSION.part" "$FROM/$FILE" || fail "the download stopped. Run the same command again, it goes on from there."
-  [ "$(sum "$P.$VERSION.part")" = "$SUM" ] || { rm -f "$P.$VERSION.part"; fail "the downloaded file is damaged. Run the same command again."; }
+  echo "1/$OF  Downloading Aladdone $VERSION ($MB MB)"
+  get "$FROM/$FILE" "$P.$VERSION.part" "$SUM"
   chmod +x "$P.$VERSION.part"; mv -f "$P.$VERSION.part" "$P"
 fi
 
-echo "2/2  Registering it with Claude Code"
+echo "2/$OF  Registering it with Claude Code"
 cat > "$APP/.claude-plugin/marketplace.json" <<J
 {"name":"aladdone","owner":{"name":"The Aladdone authors"},"plugins":[{"name":"aladdone","source":"./plugin","description":"Fills in web forms, works through web pages and tests web apps in your own browser."}]}
 J
@@ -46,5 +58,22 @@ quiet claude plugin marketplace add "$APP"
 quiet claude plugin marketplace update aladdone
 quiet claude plugin install aladdone@aladdone "$@"
 quiet claude plugin update aladdone@aladdone
+
+if [ -n "$DESK" ]; then
+  WHAT="Aladdone is installed and works on web pages. Cua Driver, for programs outside the browser, is not installed"
+  HAS=$(defaults read "$CUAAPP/Contents/Info" CFBundleShortVersionString 2>/dev/null || true)
+  if [ -d "$CUAAPP" ] && [ ! -f "$CUAOURS" ]; then echo "3/3  Cua Driver ${HAS:-} is already there; it is left as it is (tried with $CUA)"          # the user's own
+  elif [ "$HAS" = "$CUA" ]; then echo "3/3  Cua Driver $CUA is already installed"
+  else
+    [ -w /Applications ] || fail "this account may not put programs into /Applications. An administrator runs the same command."
+    echo "3/3  Downloading Cua Driver $CUA (63 MB), for programs outside the browser"
+    D="$APP/cua"; mkdir -p "$D"; get "${CUA_FROM:-https://github.com/trycua/cua/releases/download/cua-driver-rs-v$CUA}/cua-driver-rs-$CUA-darwin-universal.tar.gz" "$D/$CUA.tar.gz" "$CUASUM"
+    rm -rf "$D/new"; mkdir "$D/new"; tar xzf "$D/$CUA.tar.gz" -C "$D/new"; NEW=$(ls -d "$D"/new/*/CuaDriver.app)
+    codesign --verify --deep --strict "$NEW" 2>/dev/null || fail "the signature of Cua Driver is not right. Run the same command again."
+    echo "$CUA" > "$CUAOURS"; rm -rf "$CUAAPP"; mv "$NEW" "$CUAAPP"; rm -rf "$D"
+    [ -f "$HOME/.cua-driver/config.json" ] || "$CUAAPP/Contents/MacOS/cua-driver" telemetry disable >/dev/null 2>&1 </dev/null || true          # it would send usage counts to its makers
+  fi
+fi
 echo "Done. Start Claude Code anew and say:"
 echo "  Use aladdone to fill in the practice form: 12 office chairs for Elmstead Labs. Do not send it."
+[ -z "$DESK" ] || { echo "Or, with a program of this Mac open, for example Contacts with a new card:"; echo "  Use aladdone to fill in the open card in Contacts: Ada Elmstead, Leeds. Do not save it."; echo "macOS asks once for the permission: turn on CuaDriver under Accessibility."; }

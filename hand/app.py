@@ -1,11 +1,23 @@
 """A native program in place of a web page, read and operated through Cua Driver (https://github.com/trycua/cua, MIT), which the user installs and allows. Aladdone keeps what it does on
 pages: it finds the fields, enters the values, reads every one back, remembers and learns. Here is only the translation: the controls Cua Driver reports become the list that page.js gives of a page.
 CUA_DRIVER: the program, if it is not where its installer puts it."""
-import json, os, queue, re, shutil, subprocess, threading, time
+import json, os, queue, re, shutil, subprocess, sys, tempfile, threading, time
 from pathlib import Path
 from live import Live
 MAC=Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"); flat=lambda t:" ".join(str(t or "").split())
 class NoApp(RuntimeError): pass
+MISSING="Programs outside the browser need Cua Driver, which is not on this computer. "+("With the user's consent, install it with this command (63 MB, free and open source, macOS 14 or newer), then try again: curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --desktop" if sys.platform=="darwin" else "Aladdone was tried with it on macOS only.")
+SHOWN=[]
+def allow():
+    """macOS: the system's own question whether Cua Driver may operate other programs, and the page with the switch. Only the system can give this, by the hand of the user."""
+    if SHOWN: return
+    SHOWN.append(1); run=lambda *a,**k:subprocess.run(a,capture_output=True,text=True,timeout=20,**k)
+    try:
+        d=run("getconf","DARWIN_USER_TEMP_DIR").stdout.strip() or tempfile.gettempdir(); h,f=tempfile.mkstemp(".json","cua-driver-permissions-",d); os.close(h)
+        try: run("open","-n","-g",str(MAC.parents[2]),"--args","__permissions-host-request","--result-file",f); time.sleep(1.5)          # puts Cua Driver on the list; of its two wishes only this one is needed
+        finally: os.unlink(f)
+        run("open","x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+    except (OSError,subprocess.SubprocessError): pass
 BLIND="(cannot be read)"          # Cua Driver 0.87 does not say what a date field of macOS holds
 # what macOS, Windows and Linux call a control -> what the page reader calls it
 ROLE={"textfield":"entry","textarea":"entry","searchfield":"entry","edit":"entry","entry":"entry","text":"entry","document":"entry","securetextfield":"password text","passwordtext":"password text","popupbutton":"combo box","combobox":"combo box","checkbox":"check box","switch":"switch","radiobutton":"radio button","button":"push button","pushbutton":"push button","link":"link","datetimearea":"entry","datefield":"entry","spinbutton":"spin button","spinner":"spin button","tab":"page tab","tabitem":"page tab","pagetab":"page tab"}
@@ -18,10 +30,32 @@ def role(e): return re.sub(r"^AX|[ _-]","",e["role"]).lower()
 class Driver:
     """The connection to Cua Driver: MCP over stdin/stdout, one question at a time."""
     def __init__(s):
-        cmd=os.environ.get("CUA_DRIVER") or (str(MAC) if MAC.exists() else shutil.which("cua-driver"))
-        if not cmd: raise NoApp("To work in programs outside the browser Aladdone needs Cua Driver, which is not installed. The user installs it from https://cua.ai/docs/cua-driver and allows it to use the accessibility features.")
-        s.p=subprocess.Popen([cmd,"mcp","--legacy-mcp"],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding="utf-8",bufsize=1); s.n=0; s.q=queue.Queue(); s.lock=threading.Lock(); threading.Thread(target=s.listen,daemon=True).start()
+        cmd=os.environ.get("CUA_DRIVER") or (str(MAC) if MAC.exists() else shutil.which("cua-driver")); s.sock=None; s.cmd=cmd
+        if not cmd: raise NoApp(MISSING)
+        if cmd==str(MAC): s.serve()
+        s.p=subprocess.Popen([cmd,"mcp","--legacy-mcp",*(["--socket",s.sock] if s.sock else [])],stdin=subprocess.PIPE,stdout=subprocess.PIPE,stderr=subprocess.DEVNULL,text=True,encoding="utf-8",bufsize=1); s.n=0; s.q=queue.Queue(); s.lock=threading.Lock(); threading.Thread(target=s.listen,daemon=True).start()
         s.ask("initialize",60,protocolVersion="2025-06-18",capabilities={},clientInfo={"name":"aladdone","version":"0"}); s.p.stdin.write('{"jsonrpc":"2.0","method":"notifications/initialized"}\n')
+    def serve(s):
+        """macOS: a Cua Driver of our own beside any other, which does without the permission to record the screen: Aladdone reads the controls, never a picture."""
+        d=Path.home()/".local/share/aladdone-app"; d.mkdir(parents=True,exist_ok=True); s.sock=str(d/f"cua-{os.getpid()}-{time.time_ns()%10**6}.sock")
+        if len(s.sock.encode())>100: s.sock=tempfile.mkdtemp(prefix="cua-",dir="/tmp")+"/s.sock"
+        for f in d.glob("cua-*-*.sock"):          # left behind by a conversation that was cut off
+            try: os.kill(int(f.name.split("-")[1]),0)
+            except ProcessLookupError: s.end(str(f))
+            except (OSError,ValueError): pass
+        subprocess.run(["open","-n","-g",str(MAC.parents[2]),"--args","serve","--socket",s.sock,"--no-permissions-gate"],capture_output=True); end=time.time()+30
+        while time.time()<end:
+            try: a=json.loads(subprocess.run([s.cmd,"permissions","status","--json","--socket",s.sock],capture_output=True,text=True,timeout=20).stdout).get("accessibility")
+            except (ValueError,subprocess.TimeoutExpired): a=None
+            if a: return
+            if a is False: s.end(); allow(); raise NoApp('Cua Driver may not operate other programs yet. macOS has just opened the page with the switch: the user turns on "CuaDriver" under System Settings, Privacy & Security, Accessibility, and tells you to go on. Nothing else is needed; if Cua Driver also asks to record the screen, that can be refused.')
+            time.sleep(.3)
+        s.end(); raise NoApp("Cua Driver did not start. Nothing was done. Try again; if it stays so, the user restarts the computer or installs it anew.")
+    def end(s,sock=None):
+        if not(sock:=sock or s.sock): return
+        try: subprocess.run([s.cmd,"stop","--socket",sock],capture_output=True,timeout=10)
+        except (OSError,subprocess.TimeoutExpired): pass
+        Path(sock).unlink(missing_ok=True)
     def listen(s):
         for l in s.p.stdout:
             try: m=json.loads(l)
@@ -34,7 +68,7 @@ class Driver:
             while True:
                 try: r=s.q.get(timeout=max(.01,t-time.time()))
                 except queue.Empty: raise TimeoutError(f"Cua Driver did not answer {m}.") from None
-                if r is None: raise NoApp("Cua Driver has ended. Is it allowed to use the accessibility features? The user runs: cua-driver permissions grant")
+                if r is None: raise NoApp("Cua Driver has ended. Is it allowed to use the accessibility features? See System Settings, Privacy & Security, Accessibility (CuaDriver).")
                 if r["id"]==s.n: break
         if "error" in r: raise RuntimeError(r["error"].get("message"))
         return r["result"]
@@ -44,9 +78,12 @@ class Driver:
             r=s.ask("tools/call",name=tool,arguments=a); t="\n".join(c.get("text","") for c in r.get("content") or []); d=r.get("structuredContent") or {}
             if not r.get("isError") or "permissions_pending" not in t+json.dumps(d): break
             time.sleep(.5)
-        else: raise NoApp("Cua Driver is not allowed to operate other programs yet. The user allows it in System Settings, Privacy & Security, Accessibility (CuaDriver), or runs: cua-driver permissions grant")
+        else: raise NoApp("Cua Driver is not allowed to operate other programs yet. The user allows it in System Settings, Privacy & Security, Accessibility (CuaDriver).")
         return {**d,"ok":not r.get("isError"),"says":t}
-    def close(s): s.p.stdin.close(); s.p.terminate()
+    def close(s):
+        try: s.p.stdin.close()
+        except OSError: pass
+        s.p.terminate(); s.end()
 class App(Live):
     """The window of one program, used like the window in the browser (Live)."""
     def __init__(s,name):
