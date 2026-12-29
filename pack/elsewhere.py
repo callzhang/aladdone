@@ -26,7 +26,7 @@ def main():
             if f.is_file(): f.chmod(0o600)          # as the app copies them
         cmd=command(plugin); env={k:v for k,v in os.environ.items() if k in("PATH","LANG","DISPLAY","ALADDONE_FROM")}
         def home(n): h=d/n; h.mkdir(); return {**env,"HOME":str(h)},h/".local/share/aladdone-app"
-        e,_=home("one"); print("nothing there, three conversations at once"); assert anyio.run(together,cmd,e,3)==[7,7,7]
+        e,_=home("one"); print("nothing there, three conversations at once"); assert anyio.run(together,cmd,e,3)==[8,8,8]
         print("already there"); assert anyio.run(tools,cmd,e)==8
         e,app=home("two"); print("given up while it downloads"); p=subprocess.Popen(cmd,env=e,stdin=subprocess.PIPE,stdout=subprocess.PIPE,start_new_session=True); time.sleep(.3)
         for s in (signal.SIGINT,signal.SIGTERM): os.killpg(p.pid,s)

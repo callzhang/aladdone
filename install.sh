@@ -46,7 +46,7 @@ cat > "$APP/plugin/.claude-plugin/plugin.json" <<J
 {"name":"aladdone","version":"$VERSION","description":"Fills in web forms, works through web pages and tests web apps in your own browser, and learns from repeats and corrections.",
 "author":{"name":"The Aladdone authors","url":"https://github.com/callzhang/aladdone"},"homepage":"https://github.com/callzhang/aladdone","license":"Apache-2.0","mcpServers":"./aladdone.mcpb"}
 J
-get "$FROM/aladdone.mcpb" "$APP/plugin/aladdone.mcpb" "$START" -s          # 7 KB: starts the program, also on another computer that the Claude app copies the plugin to
+B="$APP/plugin/aladdone.mcpb"; [ -f "$B" ] && [ "$(sum "$B")" = "$START" ] || { get "$FROM/aladdone.mcpb" "$APP/aladdone.$START.part" "$START" -s; mv -f "$APP/aladdone.$START.part" "$B"; }          # 7 KB: starts the program, also on another computer that the Claude app copies the plugin to
 rm -f "$APP/plugin/start.sh"
 quiet(){ O=$("$@" 2>&1 </dev/null) || { echo "$O" >&2; fail "Claude Code refused: $*"; }; }
 if claude plugin marketplace list 2>/dev/null </dev/null | grep -q "callzhang/aladdone"; then          # installed from GitHub before

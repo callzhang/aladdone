@@ -25,7 +25,10 @@ class Away(Desk):
     def key(s,k):
         K={"return":"enter","prior":"pageup","next":"pagedown","backspace":"backspace","escape":"esc"}; k=[K.get(x.lower(),x.lower()) for x in k.split("+")]; s.do(s.sb.keyboard.keypress(k if len(k)>1 else k[0]))
     def type(s,t,ms=4): s.do(s.sb.keyboard.type(t))
-    def with_key(s,k,f): f()
+    def with_key(s,k,f):
+        s.do(s.sb.keyboard.key_down(k))
+        try: f()
+        finally: s.do(s.sb.keyboard.key_up(k))
     def drag(s,a,b): s.pull(a,b)
     def close(s): pass
 class Ours(BaseAgent):

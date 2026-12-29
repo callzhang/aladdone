@@ -28,7 +28,7 @@ Write-Host '2/2  Registering it with Claude Code'
 $utf8=New-Object Text.UTF8Encoding($false)
 [IO.File]::WriteAllText("$app\.claude-plugin\marketplace.json",'{"name":"aladdone","owner":{"name":"The Aladdone authors"},"plugins":[{"name":"aladdone","source":"./plugin","description":"Fills in web forms, works through web pages and tests web apps in your own browser."}]}',$utf8)
 [IO.File]::WriteAllText("$app\plugin\.claude-plugin\plugin.json",'{"name":"aladdone","version":"'+$version+'","description":"Fills in web forms, works through web pages and tests web apps in your own browser, and learns from repeats and corrections.","author":{"name":"The Aladdone authors","url":"https://github.com/callzhang/aladdone"},"homepage":"https://github.com/callzhang/aladdone","license":"Apache-2.0","mcpServers":"./aladdone.mcpb"}',$utf8)
-Get-It "$from/aladdone.mcpb" "$app\plugin\aladdone.mcpb" $start '-s'
+$b="$app\plugin\aladdone.mcpb"; if(-not (Right $b $start)){ Get-It "$from/aladdone.mcpb" "$app\aladdone.$start.part" $start '-s'; Move-Item -Force "$app\aladdone.$start.part" $b }
 function Claude-Says{ $ErrorActionPreference='Continue'; & claude @args 2>&1 | Out-String }
 function Claude-It{ $o=Claude-Says @args; if($LASTEXITCODE){ Write-Host $o; Fail "Claude Code refused: claude $args" } }
 $config=@(); foreach($c in ("$env:ALADDONE_CONFIG" -split '\s+' | Where-Object { $_ })){ $config+='--config',$c }

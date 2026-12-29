@@ -50,6 +50,7 @@ async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|N
 
     The answer: state (done, stuck, no reaction, needs your OK, stopped); entered: for each value whether it was really in the form; fields: in which field it is, check this the first times, a value in the wrong field is learned too; empty (fill_only): the fields that hold nothing now, those that are required apart, also those that only appeared after a choice; to fill them in call again without url; a fill_only answer is short: how many values are in the form, and only what is not as asked; expect: for each text whether it is on the page; screen: the words on the page.
     Reading it as a test result: entered all true and an expected text missing, or "no reaction": a fault of the page. entered false somewhere: Aladdone's mistake, not a fault of the page; run it again."""
+    if TALK[0]: return json.dumps({"error":BUSY})
     url="app:"+app if app else site(url)
     if url and not app and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     if native(url or AT[0]):
@@ -89,6 +90,7 @@ async def look_(url:str="",app:str="")->str:
     """Open a form and read what it asks for, before you collect the data: every field with its name, kind, choices, hint and whether it is required, the tables with their columns, and the other words on the page. Enters nothing. Only in some cases: fields that came up at other times after a certain choice. If the page is open already it is not loaded again and nothing is lost: what the fields hold now is given too.
 
     app: in place of url: a program on this computer, "NAME" or "NAME/TITLE OF THE WINDOW"."""
+    if TALK[0]: return json.dumps({"error":BUSY})
     url="app:"+app if app else site(url)
     if not app and urlparse(url).scheme not in("http","https"): return "Give an http or https address, or the name of a program as app."
     def work():
@@ -119,14 +121,14 @@ def confirm_(skill:str,good:bool)->str:
 @M.tool(name="stop")
 def stop_()->str:
     """Stop the job that is running."""
-    if TALK[0]: TALK[0].end()
+    if t:=TALK[0]: t[0].end() if t[0] else t.append("stop")
     if H[0]: H[0].stop()
     return "stopping"
 @M.tool(name="close")
 async def close_()->str:
     """Close the browser of Aladdone, or its window in the user's browser with everything that is filled in there and not sent. Not needed at the end of a conversation."""
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
-TALK=[None]
+TALK=[None]; BUSY="The user is working by voice at the moment; wait for the answer of talk, or end it with stop."
 @M.tool(name="talk")
 async def talk_(url:str="",background:str="",ctx:Context=None)->str:
     """The user wants to operate a web page by speaking, live: a small window listens, each sentence is carried out at once, and speaking again interrupts. Call it only when the user asks for that. It lasts until the user ends it there; then this answers with everything that was said and done, and you go on from there.
@@ -136,7 +138,8 @@ async def talk_(url:str="",background:str="",ctx:Context=None)->str:
     if why:=ready(): return json.dumps({"error":why})
     url=site(url) if url else ""
     if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
-    said=[]
+    if TALK[0]: return json.dumps({"error":BUSY})
+    said=[]; TALK[0]=mine=[None]          # taken before anything is waited for
     def work():
         gone(); apart(url or None,AT[0])
         if url and H[0]: H[0].go(url)
@@ -145,18 +148,23 @@ async def talk_(url:str="",background:str="",ctx:Context=None)->str:
             begin(url)
         if url: AT[0]=url
         if not H[0].live: return {"error":"Talking needs a browser with a window that the user can see; this one works without."}
-        TALK[0]=v=Voice(H[0],background,said.append)
-        try: H[0].beside(v.url)
-        except Exception as e: v.end(); v.result(); TALK[0]=None; return {"error":f"The listening window could not be opened ({type(e).__name__})."}
+        mine[0]=Voice(H[0],background,said.append)
+        try: H[0].beside(mine[0].url)
+        except Exception as e: return {"error":f"The listening window could not be opened ({type(e).__name__})."}
         return {}
-    if "error" in (r:=await tried(work)): return json.dumps(r,ensure_ascii=False)
-    v=TALK[0]; n=0
+    r={}; n=0
     try:
+        if "error" in (r:=await tried(work)): return json.dumps(r,ensure_ascii=False)
+        v=mine[0]; len(mine)>1 and v.end()          # stopped while it was opening
         while not v.over.is_set():
             await anyio.sleep(.5)
             if len(said)>n: n=len(said); ctx and await ctx.report_progress(n,message=said[-1][:200])
             if v.lost() or H[0] and H[0].live and H[0].d.dead: break          # the window or the browser was closed
-    finally: v.end(); r=await anyio.to_thread.run_sync(v.result); TALK[0]=None
+    finally:
+        with anyio.CancelScope(shield=True):          # also when the conversation gives the call up
+            try:
+                if v:=mine[0]: v.end(); r=r if "error" in r else await anyio.to_thread.run_sync(v.result)
+            finally: H[0] and H[0].__dict__.pop("think",None); TALK[0]=None
     return json.dumps(r,ensure_ascii=False)
 if __name__=="__main__":
     if sys.argv[1:]==["--version"]:

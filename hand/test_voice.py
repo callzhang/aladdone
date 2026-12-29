@@ -82,12 +82,34 @@ def logic():
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); time.sleep(.2); which[0]=0; say(v,"3","no wait"); time.sleep(2); assert 1 not in P,P; v.end(); v.result()          # taken back while the yes is judged
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); time.sleep(.2); v.end(); v.result(); time.sleep(1); assert not P,P          # ended while the yes is judged
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); v.hush("3"); time.sleep(2); assert not P,P; v.ears.put(("3",None,"...")); assert until(lambda:P==[1]); v.end(); v.result()          # the next sentence has begun: wait for it; it was a noise: go on
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); time.sleep(.6); v.hush("3"); voice.words=lambda w:1/0; v.ears.put(("3",b"","")); time.sleep(2); assert not P and any(m["kind"]=="unheard" for m in v.news),P; v.end(); v.result()          # it could not be recognised: it may have been a no
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","ok good",time.time()-5); assert until(lambda:len(v.log)==2) and not P and v.ask,P; v.end(); v.result()          # said before the question
         v=new(); which[0]=3; say(v,"1","press that"); assert until(lambda:v.ask) and not P; v.end(); v.result()          # a button without a name
         v=new(); which[0]=0; v.spoke=('shall i press "delete"?',time.time()-1,time.time()+5); v.open["1"]=time.time(); voice.words=lambda w:'Shall I press "Delete"?'; v.ears.put(("1",b"","")); time.sleep(.7); assert not v.log and not P; say(v,"2","next"); assert until(lambda:P==[0]); p=v.w.server_port; v.end(); r=v.result(); time.sleep(1.5); assert len(r["said and done"])==1 and "think" not in v.h.__dict__          # its own voice
         w=Voice(H_()); assert w.w.server_port==p or p!=voice.PORT; w.end()          # the same address again
     finally: voice.agrees,voice.words=old
     print("== logic ok",flush=True)
+def alone():
+    """One talk at a time, nothing else works on the page meanwhile, and a call that is given up leaves the hand as it was."""
+    import anyio, server, voice; from types import SimpleNamespace as N
+    class H_:
+        L=None; live=True; d=N(dead=False)
+        def stop(s): pass
+        def go(s,u): pass
+        def beside(s,u): time.sleep(.3)
+        def think(s,*a): return "own"
+    old=voice.ready,server.gone,server.apart; voice.ready=lambda:""; server.gone=lambda:None; server.apart=lambda *a:None; h=server.H[0]=H_()
+    async def go():
+        async with anyio.create_task_group() as g:
+            out=[]
+            async def talk(): out.append(await server.talk_("http://127.0.0.1:1/"))
+            g.start_soon(talk); await anyio.sleep(.1); assert "error" in json.loads(await server.talk_("http://127.0.0.1:1/")) and "error" in json.loads(await server.do_("x",{})) and "error" in json.loads(await server.look_("http://127.0.0.1:1/")); await anyio.sleep(1)
+            assert "think" in h.__dict__; server.stop_(); await anyio.sleep(2.5); assert "said and done" in json.loads(out[0]) and "think" not in h.__dict__ and server.TALK[0] is None          # ended
+        for wait in(.1,1):          # given up while it opens, and later
+            with anyio.move_on_after(wait): await server.talk_("http://127.0.0.1:1/")
+            assert "think" not in h.__dict__ and server.TALK[0] is None,wait
+    try: anyio.run(go); print("== alone ok",flush=True)
+    finally: voice.ready,server.gone,server.apart=old; server.H[0]=None
 def turns(): x=spell([2.5,"Set the quantity to twelve and write a note for the warehouse that they should ring twice.",1.2,"No wait, the quantity is fifteen.",10],24); show("turns",x); assert x[2]["Quantity"]=="15" and "twice" in x[2]["Note for the warehouse"],x[2]
 if __name__=="__main__":
-    for f in sys.argv[1:] or ["logic","fills","turns","agreed","refused","tool"]: globals()[f]()
+    for f in sys.argv[1:] or ["logic","alone","fills","turns","agreed","refused","tool"]: globals()[f]()
