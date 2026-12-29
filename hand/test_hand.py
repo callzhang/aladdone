@@ -53,6 +53,8 @@ def asks():
     with At(b) as t:
         r=t.do(j(),x,f,lambda L:f"c {nid(L,'Submit expense')}\n"); assert r["state"]=="needs your OK" and "Submit expense" in r["ask"] and not t.o.expenses,r
         r=t.do(j(),lambda L:f"c {nid(L,'Amount')}\nk Return\n"); assert r["state"]=="needs your OK" and not t.o.expenses,r
+        for way in ("o {}","a {}"): r=t.do(j(),lambda L:way.format(nid(L,"Submit expense"))+"\n"); assert r["state"]=="needs your OK" and not t.o.expenses,(way,r)          # a double click, a click with ctrl
+        r=t.do(j(),lambda L:f"c {nid(L,'Amount')}\nk ctrl+Return\n"); assert r["state"]=="needs your OK" and not t.o.expenses,r
         r=t.do(j(allow=["Submit expense"]),lambda L:f"c {nid(L,'Submit expense')}\n"); assert r["state"]=="done" and len(t.o.expenses)==1 and r["learned"]=="trial" and b.all["expense"][0]["steps"][0]=={"press":["link","Expenses"]},(r,b.all)
     b.learn("expense",[{"press":["link","Expenses"]},{"set":{"entry|What for":"{what for}","entry|Amount in EUR":"{amount}","combo box|Category":"{category}"}},{"press":["push button","Submit expense"]}],v,True)
     with At(b) as t:

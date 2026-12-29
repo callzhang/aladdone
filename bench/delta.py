@@ -176,6 +176,8 @@ class DeltaLoop(micro.Loop):
         d=s.d; A=[b for b in boxes if (b[2]-b[0])*(b[3]-b[1])>0]; at=lambda b:f"{b[0]*1000//d.W} {b[1]*1000//d.H} to {b[2]*1000//d.W} {b[3]*1000//d.H}"
         if not A: return "After your last step the harness compared the screen with before:\n- found no change: nothing on the screen looks different\nDoing the same again will not help. If the step may have worked without a visible sign and nothing else is missing, emit w; otherwise do it another way: another place, a key, or a double click."
         return "After your last step the harness compared the screen with before:\n- the picture changed at "+", ".join(at(b) for b in sorted(A,key=lambda b:(b[0]-b[2])*(b[3]-b[1]))[:4])+" of the full screen\nLook there first: is it what you wanted?"
+    def barred(s,h,second=False): return False          # hand.Loop: whether this place may be pressed without asking
+    def paused(s): return False          # voice.py: the user is speaking, nothing more is carried out
     def fail(s,why): s.note=(s.note+" "+why).strip(); s.skipped=s.skipped or []
     def spot(s,q):
         """What a command points at: (position in 0-1000, name, key for the app's own action, text), or None. q: idN, pN, a cell address, or X Y"""
@@ -199,7 +201,7 @@ class DeltaLoop(micro.Loop):
             h=H[0]; s.did_mouse((lambda:d.click(*px(h),3)) if h[0] else lambda:s.reader.menu(h[2]) or s.fail(f"The harness could not right click {h[1]}."),f"right clicked {h[1]}")
             s.opened='menu "right click"'; s.skipped=s.skipped or []; return True          # the menu's items get their numbers with the next look
         for h in H:
-            if s.skipped is None: s.did_mouse((lambda:d.with_key("ctrl",lambda:d.click(*px(h)))) if h[0] else lambda:s.reader.add(h[2]) or s.fail(f"The harness could not add {h[1]} to the selection."),f"added {h[1]} to the selection")
+            if s.skipped is None and not s.barred(h): s.did_mouse((lambda:d.with_key("ctrl",lambda:d.click(*px(h)))) if h[0] else lambda:s.reader.add(h[2]) or s.fail(f"The harness could not add {h[1]} to the selection."),f"added {h[1]} to the selection")
         return True
     def did_mouse(s,f,said):
         s.acts+=1; s.first=s.first or time.time(); s.chain and s.pace(); s.chain=True; s.before=s.d.grab().tobytes(); s.opened=""; f(); s.history.append(said); return True
@@ -222,11 +224,12 @@ class DeltaLoop(micro.Loop):
         if m:=re.fullmatch(r"o\s+(.+)",l):
             h=s.spot(m[1].strip())
             if not h: s.fail(f"{m[1]} is not on the list of controls."); return True
-            if h[0]: s.act("c",h[0],h[1]); s.chain=False; d.click(h[0][0]*d.W/1000,h[0][1]*d.H/1000); s.chain=True
+            if h[0]: s.act("c",h[0],h[1]); s.chain=False; s.skipped is None and not s.barred(h,True) and d.click(h[0][0]*d.W/1000,h[0][1]*d.H/1000); s.chain=True
             else:
                 s.act("a",h[2],h[1])
                 if s.skipped is None: d.key("Return")
-            s.history[-1]=s.history[-1].replace("clicked","opened",1); return True
+            if s.history: s.history[-1]=s.history[-1].replace("clicked","opened",1)
+            return True
         if m:=re.fullmatch(r"s\s+#?([pP]\d+)(?:\s+(.+))?",l):
             h=s.spot(m[1]); w=(m[2] or "").strip().strip('"'); w="" if h and re.fullmatch(r"[pP]\d+",w) and w.lower()==m[1].lower() else w
             e=f"{m[1]} is not on the list." if not h else s.reader.select(h[2],h[3],w)
@@ -283,7 +286,7 @@ class DeltaLoop(micro.Loop):
         def line(l):
             nonlocal acted
             if s.HAND: l=re.sub(r"^\s*([craod]|scroll)\s+X\s*(\d+)[ ,]+Y\s*(\d+)",r"\1 \2 \3",l)          # "c X 541 Y 461"
-            if s.ver!=v or s.zoom: return
+            if s.ver!=v or s.zoom or s.paused(): return
             if s.began and l.strip()!="w": s.began()
             if s.skipped is not None:
                 if l.strip() and l.strip()!="w": s.skipped.append(l.strip())

@@ -41,6 +41,7 @@ def required(r):
     """The fields marked with a star: names, for a column of a table "parts # name"."""
     W=page(r); star={b for a,b in zip(W,W[1:]) if a in("*","＊")}|{w.strip("*＊ ") for w in W if re.match(r"[*＊] ?\S|\S.*[*＊]$",w)}; return {every(n) for _,n in named(r) if (ROW.fullmatch(n)[3] if ROW.fullmatch(n) else n) in star}
 def risky(t): return bool(RISK.search(plain(t)))
+SAVES=re.compile(r"\b(save|create|update|apply|clear|reset|archive|cancel|close account|register|book|order now|accept|agree|import|invite|share|assign|mark as|disable|enable|revoke|replace|overwrite|merge|restart|stop|run|start|finish|complete)\b|保存|新建|创建|更新|应用|重置|归档|取消|撤回|撤销|通过|同意|接受|完成|导入|邀请|分享|指派|停用|启用|覆盖|合并|注册|预订|下单|生效|驳回|退回",re.I)          # while talking, where a word can be misheard
 ROW=re.compile(r"(.+) (\d+) (.+)"); every=lambda t:ROW.sub(r"\1 # \3",t) if ROW.fullmatch(t) else t          # "parts 2 name": the name in row 2 of the parts
 def row(t): m=ROW.fullmatch(t); return m and int(m[2])
 def calendar(T): return len({w for w in T if re.fullmatch(r"[1-9]|[12]\d|3[01]",w)})
@@ -161,9 +162,19 @@ class Loop(DeltaLoop):
     def look(s): return s.reader and s.reader.ask(f"look {s.d.W} {s.d.H}") or {}
     def under(s,x,y,r):
         I=[i for i in r.get("items") or [] if not i.get("far") and i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
+    def risk(s,hit): return hit["role"]!="key" and hit["role"] in PRESS and risky(hit["name"])
+    def asks(s,hit,r):
+        """True if this is something to ask the user about first; the job then stops before it."""
+        if hit and s.risk(hit) and plain(hit["name"]).lower() not in s.allow: s.halt=flat(hit["name"]); s.skipped=[]; return True
+        return False
+    def barred(s,h,second=False):
+        """The same for clicks that do not go through act: with ctrl, and the second one of a double click. On a page a link or button needs one click; a second would hit whatever has come in its place."""
+        if s.halt: return True
+        if not h[0]: hit=next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==h[2]),None); return s.asks(hit,s.reader.now)
+        r=s.look(); hit=s.under(h[0][0]*s.d.W/1000,h[0][1]*s.d.H/1000,r); return bool(second and s.web and hit and hit.get("web") and hit["role"] in PRESS) or s.asks(hit,r)
     def act(s,k,a,name=None):
         """Every step passes here: note what was pressed and what the form held at that moment, and stop before a step that cannot be undone."""
-        r=s.look() if k in "ca" or k=="k" and a in("Return","enter","Enter","space") else None; hit=None
+        r=s.look() if k in "ca" or k=="k" and a.split("+")[-1].lower() in("return","enter","kp_enter","space") else None; hit=None
         if r is not None:
             if k=="c":
                 hit=s.under(a[0]*s.d.W/1000,a[1]*s.d.H/1000,r)
@@ -175,8 +186,8 @@ class Loop(DeltaLoop):
             elif k=="a": hit=next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==a),None)
             else:
                 hit=next((i for i in r.get("items") or [] if i.get("foc") and i["role"] in PRESS+FIELD),None)
-                if hit and hit["role"] in("entry","text","password text"): hit=next((i for i in r["items"] if i["role"] in("push button","button") and i.get("web") and risky(i["name"])),None) or {"role":"key","name":"Return"}
-            if hit and hit["role"]!="key" and hit["role"] in PRESS and risky(hit["name"]) and plain(hit["name"]).lower() not in s.allow: s.halt=flat(hit["name"]); s.skipped=[]; return
+                if hit and hit["role"] in("entry","text","password text"): hit=next((i for i in r["items"] if i["role"] in("push button","button") and i.get("web") and s.risk(i)),None) or {"role":"key","name":"Return"}
+            if s.asks(hit,r): return
             f=form(r)
             if hit and hit["role"] in("push button","button","key") and any(p["press"]==[hit["role"],flat(hit["name"])] and p["form"]==f for p in s.trail) and any(slot(*k_,v,s.values) for k_,v in f.items()): s.over=flat(hit["name"]); s.skipped=[]; return          # the same data would be sent a second time
         super().act(k,a,name)
