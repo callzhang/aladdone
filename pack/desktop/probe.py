@@ -13,6 +13,12 @@ for name,menu in(("Contacts",["File","New Card"]),("Calendar",["File","New Event
 # a made-up card in Contacts, only on a machine for tests: does a program that is not ours take what is entered?
 try:
     a=App("Contacts"); from hand import form
+    def raw(when):          # what Cua Driver itself says, to tell its limits from ours
+        g=a.c.call("get_window_state",pid=a.pid,window_id=a.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=15000); print("RAW",when,"window",a.win,"cut",g.get("truncated"),"windows",[(w["window_id"],w["title"],w["is_on_screen"]) for w in a.windows().values()])
+        for kind in("elements","observations"):
+            for e in g.get(kind) or []: f=e.get("frame") or {}; print("RAW",when,kind[:3],e.get("role"),"|",e.get("label"),"|",e.get("value"),"|",[int(f.get(k,0)) for k in "xywh"],"" if e.get("enabled") is not False else "off")
+        print("",flush=True)
+    raw("before")
     for r,n,v in(("entry","First","Ada"),("entry","Last","Elmstead"),("entry","City","Leeds"),("check box","Company",True)): print("CONTACTS",n,"->",a.fill(r,n,v) or "ok",flush=True)
-    print("CONTACTS holds",json.dumps({k[1]:v for k,v in form(a.read()).items() if v},ensure_ascii=False)); print("CONTACTS edit mode",a.press("Done")); a.close()
+    raw("after"); print("CONTACTS holds",json.dumps({k[1]:v for k,v in form(a.read()).items() if v},ensure_ascii=False)); print("CONTACTS edit mode",a.press("Done")); a.close()
 except Exception as e: print(f"CONTACTS: {type(e).__name__}: {str(e)[:300]}")
