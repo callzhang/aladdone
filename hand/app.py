@@ -50,7 +50,7 @@ class Driver:
 class App(Live):
     """The window of one program, used like the window in the browser (Live)."""
     def __init__(s,name):
-        s.W,s.H=1280,720; s.dead=None; s.over=False; s.said=[]; s.held=[]; s.at=(0,0); s.last={}; s.c=Driver(); s.open(name)
+        s.W,s.H=1280,720; s.dead=None; s.over=False; s.said=[]; s.held=[]; s.at=(0,0); s.last={}; s.next={}; s.c=Driver(); s.open(name)
     def open(s,name):
         """The window of a program that runs, else the program is started. NAME or NAME/WINDOW TITLE."""
         name,_,title=name.partition("/"); same=lambda x:flat(x.get("name")).lower()==name.lower() or (x.get("bundle_id") or "").lower()==name.lower()
@@ -74,7 +74,7 @@ class App(Live):
         else: raise NoApp(f'"{s.name}" does not answer: its window could only be read in part. Nothing was done with it; try again when it is less busy.')
         if not g["ok"] and not any(w["window_id"]==s.win for w in s.c.call("list_windows",pid=s.pid).get("windows") or []): s.dead=f'The window of "{s.name}" was closed.'; raise NoApp(s.dead)
         if not g["ok"] or E is None: raise RuntimeError(f'The window of "{s.name}" could not be read: {flat(g["says"])[:300]}')
-        f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; seen={}
+        f=lambda e:e.get("frame") or {"x":0,"y":0,"w":0,"h":0}; lab=[]; out=[]; form=[]; web=[]; s.tok={}; s.prev={}; seen={}; before=""; s.idle=[flat(e.get("label")) for e in g.get("observations") or [] if ROLE.get(role(e)) in PRESS and flat(e.get("label"))]          # buttons that Cua Driver shows but cannot press
         for e in [*(g.get("observations") or []),*E]:          # words that cannot be operated are listed apart
             if role(e) in LABEL and (t:=flat(e.get("value") or e.get("label"))) and not re.fullmatch(r"_NS:\d+",t): lab.append((t,f(e))); web.append([t,True])
         def beside(b):
@@ -86,29 +86,35 @@ class App(Live):
             if r=="entry" and e.get("is_password"): r="password text"
             if not r or not b["w"] or not b["h"] or (r=="push button" and not flat(e.get("label"))): continue
             name=flat(e.get("label")); v=e.get("value"); x0,y0=b["x"]-s.box["x"],b["y"]-s.box["y"]
-            if r in FIELDS and r not in TICK: name=beside(b) or name
+            if r in FIELDS and r not in TICK:
+                own=name; name=beside(b) or name
+                if name==own and own and own==flat(v): name=s.next.get((s.win,before),name)          # without a label of its own a filled field is called by what it holds: it keeps the name it had when it was empty
+                elif name: s.next[s.win,before]=name
             name=name.rstrip(":： *＊") or name; n=len(out); x={"role":r,"name":name,"box":[int(x0),int(y0),int(x0+b["w"]),int(y0+b["h"])],"web":True,"k":n,"off":e.get("enabled") is False,"foc":False,"sel":bool(e.get("selected")),"on":False}
             if r in FIELDS:
                 if r in TICK: v=e["checked"] if isinstance(e.get("checked"),bool) else flat(v).lower() in("1","true","on","yes")
                 else: v=BLIND if v is None and role(e)=="datetimearea" else flat(v); x["text"]=v
-                c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); s.tok[r,name+(f"#{c}" if c>1 else "")]=e["element_token"]
+                c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); key=name+(f"#{c}" if c>1 else ""); s.tok[r,key]=e["element_token"]; s.prev[r,key]=before; before=key
             else: web.append([name,True])
             x["t"]=e["element_token"]; out.append(x)
         s.last={"apps":[[s.name,"app"]],"items":out,"doc":[],"page":{},"more":{"title":flat(g.get("window_title"))},"say":[],"boxes":[],"web":web,"low":[],"form":form,"nodes":len(E),"cut":bool(g.get("truncated")),"ms":0}; return s.last
     def fill(s,r,name,want):
         """Give this field this value, and look whether it holds it. What went wrong, or None."""
         from hand import form
-        says=""
+        says=""; tried=False; prev=None; lost=f'"{want}" was entered in "{name}", but the window changed and this field cannot be found any more. It may hold only a part of it: the user looks.'
         for i in range(2):
             f=form(s.read()); t=s.tok.get((r,name))
-            if not t: return f'The field "{name}" is not in this window.'
+            if tried and s.prev.get((r,name))!=prev: t=None          # the window was rebuilt: this may be another field of the same name
+            prev=s.prev.get((r,name))
+            if not t: return lost if tried else f'The field "{name}" is not in this window.'
             if f.get((r,name))==want: return
             if f.get((r,name))==BLIND: return f'"{name}" was left as it is: what this field holds cannot be read, so a wrong date would not be noticed. The user enters it.'
-            a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=t) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=t,value=str(want)); says=flat(a["says"])[:200]
+            a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=t) if r in TICK else s.c.call("set_value",pid=s.pid,window_id=s.win,element_token=t,value=str(want)); says=flat(a["says"])[:200]; tried=True
             for _ in range(6):
                 v=form(s.read()).get((r,name))
                 if v==want or r=="password text" and len(v or "")==len(want): return
                 time.sleep(.1)
+        if v is None: return lost
         return f'The field "{name}" could not be set to "{want}"; it holds "{"dots" if r=="password text" else v}".'+(f" ({says})" if says and not a["ok"] else "")
     def js(s,q):
         """What the reader of a page is asked, answered for this window."""
@@ -132,6 +138,7 @@ class App(Live):
         """Press this button once and say what came of it. state: done, needs your OK, no reaction, stuck."""
         r,was=s.state(); X=[x for x in r["items"] if x["role"] in PRESS and flat(x["name"])==flat(name)]
         if r["cut"]: return {"state":"stuck","why":"The window holds too much to be read whole, so it is not certain which button this is. The user presses it."}
+        if not X and flat(name) in s.idle: return {"state":"stuck","why":f'The button "{name}" is there, but this program does not let it be pressed from outside. The user presses it.',"buttons":s.buttons(r)}
         if len(X)!=1 or X[0]["off"]: return {"state":"stuck","why":f'"{name}" cannot be pressed now.' if len(X)==1 else f'There are {len(X)} buttons called "{name}".' if X else f'There is no button "{name}".',"buttons":s.buttons(r)}
         if not safe(X[0]["role"],name) and word(name) not in {word(a) for a in allow}: return {"state":"needs your OK","button":flat(name)}
         W=s.windows(); a=s.c.call("click",pid=s.pid,window_id=s.win,element_token=X[0]["t"]); t=time.time(); last=None; now=was; title=""

@@ -262,9 +262,26 @@ def own():
         h=Hand(u+"/form",new(),live=d); assert ("Mine",u+"/login") in tabs(h) and len(tabs(h))==len(T)+1,(T,tabs(h))          # what was filled in before is still open
         t=next(t["targetId"] for t in h.d.ask("Target.getTargets",None)["targetInfos"] if t["targetId"]==h.d.tab); h.d.send("Target.closeTarget",None,targetId=t); time.sleep(.6); assert h.d.dead,"closing the window went unnoticed"
     finally: h and h.close(); os.killpg(p.pid,signal.SIGTERM); p.wait(); w.shutdown(); import shutil; shutil.rmtree(d,ignore_errors=True)
+def rebuilt():
+    """As Contacts of macOS does it: the first letter into City rebuilds the address, the rest of the value is lost, the field is then called by what it holds, and a second address with the same names appears."""
+    from app import App; from hand import form
+    e=lambda r,l,v,y,**k:{"role":"AX"+r,"label":l,"value":v,"frame":{"x":110,"y":y,"w":60,"h":18},"element_token":f"{l}{y}",**k}
+    class Cua:
+        def __init__(s,lose): s.lose=lose; s.now=[e("TextField","Street",None,20),e("TextField","City",None,40),e("TextField","ZIP",None,60)]; s.idle=[e("Button","Done",None,200)]
+        def call(s,t,**a):
+            if t=="list_windows": return {"ok":True,"says":"","windows":[{"window_id":1,"title":"","is_on_screen":True,"bounds":{"x":0,"y":0,"width":400,"height":300}}]}
+            if t=="get_window_state": return {"ok":True,"says":"","elements":s.now,"observations":s.idle}
+            x=next(x for x in s.now if x["element_token"]==a["element_token"])
+            if len(s.now)==3: s.now=[s.now[0],*([] if s.lose else [e("TextField",a["value"][0],a["value"][0],40)]),s.now[2],e("TextField","Street",None,80),e("TextField","City",None,100)]
+            else: x["label"]=x["value"]=a["value"]
+            return {"ok":True,"says":""}
+    for lose in(False,True):
+        a=App.__new__(App); a.c=Cua(lose); a.pid=a.win=1; a.name="Contacts"; a.dead=None; a.next={}; a.turn(a.c.call("list_windows")["windows"][0]); a.read(); r=a.fill("entry","City","Leeds"); held=[x["value"] for x in a.c.now]
+        assert held==([None,None,None,None] if lose else [None,"Leeds",None,None,None]) and ("only a part" in r if lose else r is None),(lose,r,held)          # never into the other address
+        assert "from outside" in a.press("Done")["why"]
 if os.environ.get("TEST_BROWSER"):          # the practice form shows its judge what it holds by saving a draft, which is refused in the user's browser
     import live; may_=live.may; live.may=lambda m,u:u.endswith("/draft") or may_(m,u)
-ALL=[reads,judge,notes,corrects,approval,held,learns,once,faults,asks,lent,covered,left,own]
+ALL=[reads,judge,notes,corrects,approval,held,learns,once,faults,asks,lent,covered,left,own,rebuilt]
 def run(f):
     try: return f.__name__,"ok",f()
     except Exception: return f.__name__,"FAILED",traceback.format_exc()[-2600:]

@@ -16,7 +16,7 @@ try:
     def raw(when):          # what Cua Driver itself says, to tell its limits from ours
         g=a.c.call("get_window_state",pid=a.pid,window_id=a.win,include_screenshot=False,tree_format="elements",max_elements=1500,timeout_ms=15000); print("RAW",when,"window",a.win,"cut",g.get("truncated"),"windows",[(w["window_id"],w["title"],w["is_on_screen"]) for w in a.windows().values()])
         for kind in("elements","observations"):
-            for e in g.get(kind) or []: f=e.get("frame") or {}; print("RAW",when,kind[:3],e.get("role"),"|",e.get("label"),"|",e.get("value"),"|",[int(f.get(k,0)) for k in "xywh"],"" if e.get("enabled") is not False else "off")
+            for e in g.get(kind) or []: f=e.get("frame") or {}; print("RAW",when,kind[:3],e.get("role"),"|",e.get("label"),"|",e.get("value"),"|",[int(f.get(k,0)) for k in "xywh"],"" if e.get("enabled") is not False else "off",json.dumps(e) if e.get("label") in("Done","L","City") else "")
         print("",flush=True)
     raw("before")
     for r,n,v in(("entry","First","Ada"),("entry","Last","Elmstead"),("entry","City","Leeds"),("check box","Company",True)): print("CONTACTS",n,"->",a.fill(r,n,v) or "ok",flush=True)
