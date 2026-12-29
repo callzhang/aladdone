@@ -149,6 +149,19 @@ What the 31 failures of `ours3` show:
 
 The failures of this batch were then studied, so `ours3` getting 42 of these 60 (`results/dev3.jsonl`) is not a fair result and is not in the table.
 
+**Cua-Bench, basic set** (`results/cuabench.jsonl`): the public tasks of [Cua-Bench](https://cua.ai/docs/cua-bench), 13 small web widgets in 68 variants, on their own container image, judged by their own code. The containers give no list of controls, so our loop works from the picture alone. `ours4` is the loop of the product; `ours5` also lets the model think at the start, at the end and when it is stuck.
+
+| | right | tokens per task | median time |
+|---|---|---|---|
+| ours5, with thinking | **54 of 68** | 18,698 | 39 s |
+| ours4 | 44 of 68 | 16,164 | 18 s |
+| the scripted solutions that come with the tasks | 53 of 68 | | |
+
+- Working from the picture alone, thinking helps: 11 tasks only with it, 1 only without (sign test, p = 0.006). On 40 desktop tasks of known kinds with a list of controls (`results/dev5.jsonl`) it did not clearly: 29 against 26 right, with 62% more tokens and more than twice the time. The product always has a list, so it stays without.
+- The scripted solutions never get date-picker, drag-drop and fill-form right here, so part of the misses may lie with the tasks or the image. The video player is our weakest point.
+- Not a fair test of a frozen program: one fix (say what a step changed when there is no list of controls) was made after a first look at the first variant of each task. The machine was overloaded by other work (load up to about 118 on 32 cores), and 21 runs of `ours5` reached the limit of 90 s.
+- Their own runner starts a helper container with full rights over the machine; `bench/cuabench.py` uses ordinary containers instead.
+
 **159 earlier tasks** (`results/rivals.jsonl`, `results/plus_frozen.jsonl`, `results/mouse_old.jsonl`). Our loop was developed on tasks of these kinds, so they flatter it:
 
 | | five apps (120) | ten later kinds (30) | known weak points (9) |
