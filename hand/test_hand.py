@@ -60,6 +60,11 @@ def asks():
     with At(b) as t:
         r=t.do(j()); assert r["state"]=="needs your OK" and not t.o.expenses and all(r["entered"].values()),r; r=t.do(j(allow=["Submit expense"])); assert r["state"]=="done" and r["by"]=="program" and r["calls"]==0 and len(t.o.expenses)==1,r
         r=t.do({"goal":"Delete order O-2103.","values":{"order":"O-2103"}},lambda L:f"c {nid(L,'link \"Orders\"')}\n",lambda L:f"c {nid(L,'Open O-2103')}\n",lambda L:f"c {nid(L,'Delete order')}\n"); assert r["state"]=="needs your OK" and len(t.o.orders)==6,r
+    with At(new()) as t:
+        r=t.do(j(),x,f,"w\n")
+        for way in ("c {0} {1}","o {0} {1}","o {2}","c {2}"):          # the page does not say what is where: nothing is pressed
+            def deaf(L): i=nid(L,"Submit expense"); q=L.ctl.at[i.upper()][0]; L.look=lambda:{}; return way.format(round(q[0]),round(q[1]),i)+"\n"
+            r=t.do(j(),deaf,"w\n","w\n","w\n"); assert not t.o.expenses,(way,r)
 def lent():
     """The connector, as a conversation would use it: known jobs, a job from memory, the same page afresh, forgetting."""
     import anyio; from mcp import ClientSession, StdioServerParameters; from mcp.client.stdio import stdio_client

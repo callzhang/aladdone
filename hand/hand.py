@@ -158,7 +158,7 @@ def source(n):
 ADD=re.compile(r"^\+|添加|新增|增加|\badd\b",re.I)
 TYPED=("entry","text","spin button","password text")
 class Loop(DeltaLoop):
-    MOST=900; live=False; halt=None; trail=(); clear=(); hidden=False; allow=(); stop=False; web=True
+    MOST=900; live=False; before=b""; halt=None; trail=(); clear=(); hidden=False; allow=(); stop=False; web=True
     def look(s): return s.reader and s.reader.ask(f"look {s.d.W} {s.d.H}") or {}
     def under(s,x,y,r):
         I=[i for i in r.get("items") or [] if not i.get("far") and i["box"][0]<=x<i["box"][2] and i["box"][1]<=y<i["box"][3]]; return min(I,key=lambda i:(i["box"][2]-i["box"][0])*(i["box"][3]-i["box"][1]),default=None)
@@ -167,14 +167,21 @@ class Loop(DeltaLoop):
         """True if this is something to ask the user about first; the job then stops before it."""
         if hit and s.risk(hit) and plain(hit["name"]).lower() not in s.allow: s.halt=flat(hit["name"]); s.skipped=[]; return True
         return False
+    def unseen(s):
+        """The page is too busy to say what lies there: it could be a button to ask about."""
+        s.fail("The page did not answer in time, so nothing was pressed. Try again."); s.skipped=[]
     def barred(s,h,second=False):
         """The same for clicks that do not go through act: with ctrl, and the second one of a double click. On a page a link or button needs one click; a second would hit whatever has come in its place."""
         if s.halt: return True
+        if not h[0] and s.web and not s.reader.now: s.unseen(); return True
         if not h[0]: hit=next((i for i in (s.reader.now or {}).get("items",[]) if i.get("k")==h[2]),None); return s.asks(hit,s.reader.now)
-        r=s.look(); hit=s.under(h[0][0]*s.d.W/1000,h[0][1]*s.d.H/1000,r); return bool(second and s.web and hit and hit.get("web") and hit["role"] in PRESS) or s.asks(hit,r)
+        r=s.look()
+        if not r and s.web: s.unseen(); return True
+        hit=s.under(h[0][0]*s.d.W/1000,h[0][1]*s.d.H/1000,r); return bool(second and s.web and hit and hit.get("web") and hit["role"] in PRESS) or s.asks(hit,r)
     def act(s,k,a,name=None):
         """Every step passes here: note what was pressed and what the form held at that moment, and stop before a step that cannot be undone."""
         r=s.look() if k in "ca" or k=="k" and a.split("+")[-1].lower() in("return","enter","kp_enter","space") else None; hit=None
+        if r=={} and s.web: s.unseen(); return
         if r is not None:
             if k=="c":
                 hit=s.under(a[0]*s.d.W/1000,a[1]*s.d.H/1000,r)
