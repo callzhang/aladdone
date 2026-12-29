@@ -85,6 +85,14 @@ If only the facts have changed ("make it December 20"), nothing is learned.
 
 Buttons whose words mean submit, send, pay, delete and the like (English and Chinese) are pressed only if the job names them. Otherwise the job stops there, with everything filled in, and the agent asks the user. The same data are never sent twice within one job.
 
+### 3.7 Working by voice
+
+`talk` opens a small page beside the one being worked on. That page finds where a sentence begins and ends and sends its sound to the local server of Aladdone (reachable only from this computer and only with the key in its address); a speech model turns it into text, and the vision model turns the text into the same short commands as above. The conversation waits meanwhile and then receives everything that was said and done.
+
+- **Speaking interrupts.** Nothing is carried out from the moment the user begins to speak until it is known what they said. New words replace the running job; what it had not finished is handed on to the next one. If the words cannot be recognised, the job stops and the user is asked to repeat them.
+- **Consent is narrower than in 3.6.** A misheard word must not save anything, so buttons that save, create, reset or cancel and buttons without a name are asked about too. A yes counts for one press of that very button on the unchanged page; one spoken before the question, or taken back while it is being understood, does not count.
+- **No false "done".** If a sentence led to no action, that is what the user hears.
+
 ## 4. Experiments
 
 **Setting.** An invented purchase form with drop-downs, a calendar, a search window for people, a table with a variable number of rows and a field that appears only after a choice; 9 to 22 values. Every form has new data, and from the seventh on fields and columns are in another order. "Right" means that every field and row equals the target, compared with what the page really holds. The model is Qwen3.8-27B everywhere unless stated. Series start with empty memory.
@@ -142,7 +150,8 @@ Most of this difference is there from the first form on, because one call fills 
 - Forms, files and user are invented, by the authors of the system; a series has ten forms and there are three series per condition. One local model and one Claude model were tried.
 - All experiments are on web pages. Mac apps use the same memory and the same check of every value, but not the model: Cua Driver reports the controls of a window, Aladdone enters the values, reads them back and presses only what it is told to. That was tried with a practice form and Contacts, no numbers were taken.
 - Web pages were tested on Linux and, without the model, on macOS, and only controls that can be told from the page's structure. All experiments above ran in the private browser; a shorter run in an ordinary open Chrome is in [experiments.md](experiments.md).
-- The check for irreversible actions goes by words. A button with only a picture is not recognised.
+- The check for irreversible actions goes by words. A button with only a picture is not recognised, except while working by voice, where it is always asked about.
+- Working by voice was tried with synthetic English speech on the practice site, not with people. In these tests the first action came 0.5 to 2.7 s after the end of a sentence, up to 11 s when the model was busy. On an overloaded computer the sound broke up and words were lost.
 - It is not a general desktop agent: on 60 unseen desktop tasks its control loop solved 48%, OSWorld's Qwen agent 72% ([details](experiments.md#results)). Whether practice closes that gap was not measured.
 
 ## 6. Related work

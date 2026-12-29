@@ -130,6 +130,7 @@ class Voice:
         if r["state"]=="needs your OK": b=s.h.L.halt; s.place and s.place.get("near") and s.show("step","next to: "+", ".join(s.place["near"])); s.show("ask",b,near=(s.place or {}).get("near",[])); s.ask={"button":b,"goal":goal,"steps":r["steps"],"place":{k:v for k,v in (s.place or {}).items() if k!="near"},"shown":time.time()}
         elif s.stale(n): pass
         elif r["state"] in("stuck","no reaction"): s.show("stuck","")
+        elif r["state"]=="done" and not new: s.show("nothing","Nothing was done on the page.")          # never "done" for that
         elif r["state"]=="done": s.show("done",(r.get("the page said") or [""])[0])
     # ---- the end
     def lost(s): return time.time()-s.sign>s.GONE

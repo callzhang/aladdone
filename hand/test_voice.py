@@ -59,6 +59,7 @@ def logic():
         def step(s):
             time.sleep(.2); v=s.ver; time.sleep(.3)          # the page comes to rest, then the model answers
             if s.ver!=v or s.paused(): return
+            if s.press_ is None: s.fin=True; return
             hit=page_["items"][s.press_]
             if s.asks(hit,page_): return
             s.acts+=1; P.append(s.press_); s.history.append(f'clicked {hit["name"]}'); s.shown=[(0,"w")]
@@ -86,6 +87,7 @@ def logic():
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","ok good",time.time()-5); assert until(lambda:len(v.log)==2) and not P and v.ask,P; v.end(); v.result()          # said before the question
         v=new(); which[0]=3; say(v,"1","press that"); assert until(lambda:v.ask) and not P; v.end(); v.result()          # a button without a name
         v=new(); which[0]=0; v.spoke=('shall i press "delete"?',time.time()-1,time.time()+5); v.open["1"]=time.time(); voice.words=lambda w:'Shall I press "Delete"?'; v.ears.put(("1",b"","")); time.sleep(.7); assert not v.log and not P; say(v,"2","next"); assert until(lambda:P==[0]); p=v.w.server_port; v.end(); r=v.result(); time.sleep(1.5); assert len(r["said and done"])==1 and "think" not in v.h.__dict__          # its own voice
+        v=new(); which[0]=None; say(v,"1","choose the customer"); assert until(lambda:v.log) and until(lambda:v.news[-1]["kind"]=="nothing") and not any(m["kind"]=="done" for m in v.news),v.news; v.end(); v.result(); time.sleep(1.5)          # not called done if nothing was done
         w=Voice(H_()); assert w.w.server_port==p or p!=voice.PORT; w.end()          # the same address again
     finally: voice.agrees,voice.words=old
     print("== logic ok",flush=True)
