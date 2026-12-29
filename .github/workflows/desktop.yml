@@ -34,7 +34,7 @@ jobs:
           D=/Applications/CuaDriver.app; codesign -dv $D 2>&1 | grep -E "Identifier|Team"; spctl -a -vv $D 2>&1 | head -4 || true; "$D/Contents/MacOS/cua-driver" telemetry status; claude plugin list
         timeout-minutes: 4
       - name: Not allowed yet, it opens the switch
-        run: python pack/desktop/installed.py "$P" blocked "$PWD/form"; sleep 4; screencapture -x switch.png || true; killall "System Settings" UserNotificationCenter || true; pgrep -fl "cua-driver serve|CuaDriver" || echo "nothing left running"
+        run: python pack/desktop/installed.py "$P" blocked "$PWD/form"; sleep 2; screencapture -x question.png || true; open "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"; sleep 15; screencapture -x switch.png || true; killall "System Settings" UserNotificationCenter || true; pgrep -fl "cua-driver serve|CuaDriver" || echo "nothing left running"
         timeout-minutes: 3
       - name: The one switch a person turns on, on this throw-away machine by script; not the one for recording the screen
         run: |

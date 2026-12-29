@@ -11,9 +11,9 @@ async def main():
             await s.initialize()
             async def q(t,**a): t0=time.time(); x="\n".join(c.text for c in (await s.call_tool(t,a)).content if c.type=="text"); print(t,round(time.time()-t0,1),"s",x[:700],flush=True); return x
             if want=="missing": x=await q("look",app="Contacts"); assert "--desktop" in x,x
-            elif want=="blocked": x=await q("look",app="form"); assert "Accessibility" in x and "turns on" in x,x
+            elif want=="blocked": x=await q("look",app="form"); assert "Accessibility" in x and "turn on" in x,x
             else:
-                x=await q("look",app="form"); assert "Customer" in x,x
+                x=await q("look",app="form/order"); assert "Customer" in x and "New order" in x,x; x=await q("look",app="form/no such"); assert "has no window" in x,x; await q("look",app="form")
                 await q("do",app="form",goal="Fill in the order.",values={"Customer":"Elmstead Labs","Quantity":"12","Item":"Office chair","Express delivery":True,"Note":"ring twice 请按铃"}); V=truth()
                 assert (V["Customer"],V["Quantity"],V["Item"],V["Express delivery"],V["Note"],V["saved"])==("Elmstead Labs","12","Office chair",True,"ring twice 请按铃",0),V
                 x=await q("do",app="form",goal="Save it.",press=["Save order"]); assert "needs your OK" in x and truth()["saved"]==0,x

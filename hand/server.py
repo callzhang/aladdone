@@ -133,4 +133,4 @@ if __name__=="__main__":
         import threading; from office import Office
         print(Office(port=8123).url+"#new",flush=True); threading.Event().wait()
     else:
-        M.run(); sys.stdout=open(os.devnull,"w")          # the connector has closed the real one; the packed program writes to it once more at the end
+        M.run(); sys.stdout=sys.__stdout__=open(os.devnull,"w")          # the connector has closed the real one; the packed program writes to it once more at the end

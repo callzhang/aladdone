@@ -75,7 +75,7 @@ Chrome asks again in each new conversation. **Its permission covers the whole br
 
 > Use aladdone to fill in the open card in Contacts: Ada Elmstead, Leeds. Do not save it.
 
-macOS then opens the page with the switch: turn on "CuaDriver" under Accessibility and tell your assistant to go on. It needs no permission to record the screen. **This switch lets Cua Driver operate every program of your account**; turn it off again when you do not need it.
+macOS then asks whether "CuaDriver" may control this computer: click "Open System Settings", turn CuaDriver on and tell your assistant to go on. It needs no permission to record the screen. **This switch lets Cua Driver operate every program of your account**; turn it off again when you do not need it.
 
 Filling in needs no model, nor does pressing buttons in Mac apps. Working through web pages and testing do: see [Configuration](#configuration).
 

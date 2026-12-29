@@ -7,16 +7,16 @@ from live import Live
 MAC=Path("/Applications/CuaDriver.app/Contents/MacOS/cua-driver"); flat=lambda t:" ".join(str(t or "").split())
 class NoApp(RuntimeError): pass
 MISSING="Programs outside the browser need Cua Driver, which is not on this computer. "+("With the user's consent, install it with this command (63 MB, free and open source, macOS 14 or newer), then try again: curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --desktop" if sys.platform=="darwin" else "Aladdone was tried with it on macOS only.")
-SHOWN=[]
 def allow():
-    """macOS: the system's own question whether Cua Driver may operate other programs, and the page with the switch. Only the system can give this, by the hand of the user."""
-    if SHOWN: return
-    SHOWN.append(1); run=lambda *a,**k:subprocess.run(a,capture_output=True,text=True,timeout=20,**k)
+    """macOS: the system's own question whether Cua Driver may operate other programs; it leads to the switch, which only the user can turn on."""
+    done=False; run=lambda *a,**k:subprocess.run(a,capture_output=True,text=True,timeout=20,**k)
     try:
         d=run("getconf","DARWIN_USER_TEMP_DIR").stdout.strip() or tempfile.gettempdir(); h,f=tempfile.mkstemp(".json","cua-driver-permissions-",d); os.close(h)
-        try: run("open","-n","-g",str(MAC.parents[2]),"--args","__permissions-host-request","--result-file",f); time.sleep(1.5)          # puts Cua Driver on the list; of its two wishes only this one is needed
+        try:
+            run("open","-n","-g",str(MAC.parents[2]),"--args","__permissions-host-request","--result-file",f); end=time.time()+6          # puts Cua Driver on the list; of its two wishes only this one is needed
+            while not(done:=os.path.getsize(f)>0) and time.time()<end: time.sleep(.2)
         finally: os.unlink(f)
-        run("open","x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
+        if not done: run("open","x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility")
     except (OSError,subprocess.SubprocessError): pass
 BLIND="(cannot be read)"          # Cua Driver 0.87 does not say what a date field of macOS holds
 # what macOS, Windows and Linux call a control -> what the page reader calls it
@@ -48,7 +48,7 @@ class Driver:
             try: a=json.loads(subprocess.run([s.cmd,"permissions","status","--json","--socket",s.sock],capture_output=True,text=True,timeout=20).stdout).get("accessibility")
             except (ValueError,subprocess.TimeoutExpired): a=None
             if a: return
-            if a is False: s.end(); allow(); raise NoApp('Cua Driver may not operate other programs yet. macOS has just opened the page with the switch: the user turns on "CuaDriver" under System Settings, Privacy & Security, Accessibility, and tells you to go on. Nothing else is needed; if Cua Driver also asks to record the screen, that can be refused.')
+            if a is False: s.end(); allow(); raise NoApp('Cua Driver may not operate other programs yet. macOS now asks the user about it: they click "Open System Settings", turn on "CuaDriver" (Privacy & Security, Accessibility) and tell you to go on. Nothing else is needed, no permission to record the screen.')
             time.sleep(.3)
         s.end(); raise NoApp("Cua Driver did not start. Nothing was done. Try again; if it stays so, the user restarts the computer or installs it anew.")
     def end(s,sock=None):
@@ -97,11 +97,14 @@ class App(Live):
         if not a.get("pid"): raise NoApp(f'The program "{name}" was not found. {flat(a.get("says"))[:300]}')
         s.pid=a["pid"]; s.name=name
         for i in range(40):
-            W=[w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer") and title.lower() in w["title"].lower()]
+            W=[w for w in s.c.call("list_windows",pid=s.pid).get("windows") or [] if not w.get("layer") and (not title or title.lower() in (w["title"] or s.titled(s.c.call("get_window_state",pid=s.pid,window_id=w["window_id"],include_screenshot=False,tree_format="elements",max_elements=5))).lower())]
             if W: break
             time.sleep(.25)
         else: raise NoApp(f'"{name}" has no window'+(f' called "{title}".' if title else "."))
         w=max(W,key=lambda w:(w["is_on_screen"],w["bounds"]["width"]*w["bounds"]["height"])); s.turn(w)
+    def titled(s,g):
+        """The title of a window; without the permission to record the screen Cua Driver has it only among the controls."""
+        return flat(g.get("window_title")) or next((flat(e.get("label")) for e in g.get("elements") or [] if role(e)=="window"),"")
     def read(s):
         """The window as the list that page.js gives of a page."""
         end=time.time()+40
@@ -134,7 +137,7 @@ class App(Live):
                 c=seen[r,name]=seen.get((r,name),0)+1; x["f"]=len(form); form.append([r,name,v,[],False,""]); key=name+(f"#{c}" if c>1 else ""); s.tok[r,key]=e["element_token"]; s.prev[r,key]=before; before=key; s.own[r,key]=bool(v) and name==v
             else: web.append([name,True])
             x["t"]=e["element_token"]; out.append(x)
-        s.last={"apps":[[s.name,"app"]],"items":out,"doc":[],"page":{},"more":{"title":flat(g.get("window_title"))},"say":[],"boxes":[],"web":web,"low":[],"form":form,"nodes":len(E),"cut":bool(g.get("truncated")),"ms":0}; return s.last
+        s.last={"apps":[[s.name,"app"]],"items":out,"doc":[],"page":{},"more":{"title":s.titled(g)},"say":[],"boxes":[],"web":web,"low":[],"form":form,"nodes":len(E),"cut":bool(g.get("truncated")),"ms":0}; return s.last
     def fill(s,r,name,want):
         """Give this field this value, and look whether it holds it. What went wrong, or None."""
         from hand import form

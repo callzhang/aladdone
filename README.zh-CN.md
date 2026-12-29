@@ -75,7 +75,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 > 用 aladdone 填一下“通讯录”里打开的名片：Ada Elmstead，Leeds。先别保存。
 
-macOS 会打开那个开关所在的页面：在“辅助功能”里打开“CuaDriver”，再让助手继续。不需要屏幕录制权限。**打开后，Cua Driver 可以操作你账户下的所有软件**；不用时请关掉。
+macOS 会问是否允许“CuaDriver”控制这台电脑：点“打开系统设置”，在“辅助功能”里打开 CuaDriver，再让助手继续。不需要屏幕录制权限。**打开后，Cua Driver 可以操作你账户下的所有软件**；不用时请关掉。
 
 填表不需要模型，在 Mac 软件里按按钮也不需要；按步骤操作网页和做测试需要，见[配置](#配置)。
 
