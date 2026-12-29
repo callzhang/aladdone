@@ -6,7 +6,7 @@ What may save, send or delete is only pressed after a question and a clear yes: 
 import collections, difflib, json, os, queue, re, secrets, threading, time
 from http.server import BaseHTTPRequestHandler
 from pathlib import Path
-from hand import flat, page
+from hand import PRESS, SAVES, flat, form, page, plain
 from micro import H as HTTP, URL, MODEL
 from office import Server
 PAGE=(Path(__file__).parent/"voice.html").read_text("utf-8"); PORT=8137          # always the same one if it is free, so that the browser remembers that it may listen
@@ -21,69 +21,93 @@ def agrees(button,said):
     kinds={"agrees":"agrees, and wants nothing else before it (yes / ok / go ahead / do it / 好的 / 可以 / 按吧)","refuses":"refuses or wants to wait","other":"wants something else, first or instead, or changes something, or it cannot be told"}
     f={"type":"json_schema","json_schema":{"name":"answer","schema":{"type":"object","properties":{"answer":{"type":"string","enum":[*kinds]}},"required":["answer"],"additionalProperties":False}}}
     r=HTTP.post(URL,json={"model":MODEL,"temperature":0,"max_tokens":30,"chat_template_kwargs":{"enable_thinking":False},"response_format":f,"messages":[{"role":"user","content":f'A program asked a user aloud: "Shall I press the button {button}?"\nThe user answered aloud: "{said}"\nWhich is it?\n'+"\n".join(f"{k}: {v}" for k,v in kinds.items())+'\nReply with JSON: {"answer": ...}'}]}); r.raise_for_status(); return json.loads(r.json()["choices"][0]["message"]["content"])["answer"]=="agrees"
+def same(a,b): return difflib.SequenceMatcher(None,a,b).ratio()>.8 or len(a)>=.5*len(b) and b.startswith(a)          # the voice is cut off when a sound is heard
 class Voice:
-    """One spell of talking over an open page. hand: a Hand with a page open."""
+    """One spell of talking over an open page. hand: a Hand with a page open. Each sentence has a number and the time at which the user began to speak it."""
+    GONE=45          # seconds without a sign of the listening page: it was closed
     def __init__(s,hand,background="",tell=lambda t:None):
-        s.h=hand; s.background=background; s.tell=tell; s.q=queue.Queue(); s.ears=queue.Queue(); s.log=[]; s.over=threading.Event(); s.ask=None; s.news=[]; s.wake=threading.Condition(); s.spoken=""; s.quiet=threading.Event(); s.quiet.set(); s.heard=0; s.last=time.time(); s.key=secrets.token_urlsafe(12); me=s
+        s.h=hand; s.background=background; s.tell=tell; s.q=queue.Queue(); s.ears=queue.Queue(); s.log=[]; s.over=threading.Event(); s.ask=None; s.news=[]; s.wake=threading.Condition(); s.open={}; s.turn=0; s.spoke=("",0,0); s.sure=None; s.sign=time.time(); s.key=secrets.token_urlsafe(12); me=s
         hand.think=s.think
         class Page(BaseHTTPRequestHandler):
             protocol_version="HTTP/1.1"
             def log_message(s,*a): pass
             def send(s,b,t="application/json",c=200): s.send_response(c); s.send_header("Content-Type",t); s.send_header("Content-Length",str(len(b))); s.send_header("Cache-Control","no-store"); s.end_headers(); s.wfile.write(b)
-            def mine(s): return s.path.startswith(f"/{me.key}/") and s.headers.get("Host")==me.host or s.send(b"{}",c=404)
+            def mine(s):
+                if s.path.startswith(f"/{me.key}/") and s.headers.get("Host")==me.host and int(s.headers.get("Content-Length") or 0)<4_000_000: me.sign=time.time(); return True
+                s.close_connection=True; s.send(b"{}",c=404)
             def do_GET(s):
                 if not s.mine(): return
                 if s.path.endswith("/"): return s.send(PAGE.encode(),"text/html; charset=utf-8")
                 n=int(s.path.rsplit("/",1)[1])          # what is new since the n-th message
-                with me.wake: me.wake.wait_for(lambda:len(me.news)>n or me.over.is_set(),20)
+                with me.wake: me.wake.wait_for(lambda:len(me.news)>n or me.over.is_set(),15)
                 s.send(json.dumps({"news":me.news[n:],"over":me.over.is_set()},ensure_ascii=False).encode())
             def do_POST(s):
-                b=s.rfile.read(int(s.headers.get("Content-Length",0)))
                 if not s.mine(): return
-                s.send(b"{}"); w=s.path.rsplit("/",1)[1]
-                if w=="speaks": me.hush()
-                elif w=="said": me.ears.put(b)
-                elif w=="typed": me.hush(); me.take(flat(b.decode()))
+                b=s.rfile.read(int(s.headers.get("Content-Length") or 0)); s.send(b"{}"); w,_,n=s.path.split("/",2)[2].partition("/"); now=time.time()
+                if w=="speaks": me.hush(n)
+                elif w=="said": me.open.setdefault(n,now); me.ears.put((n,b,None))
+                elif w=="typed": me.hush(n:="typed"+str(now)); me.ears.put((n,None,flat(b.decode())))
+                elif w=="aloud": me.spoke=(b.decode().lower(),now,now+60)          # the page begins to speak this
+                elif w=="silent": me.spoke=(*me.spoke[:2],now+.8)
                 elif w=="end": me.end()
         try: s.w=Server(("127.0.0.1",PORT),Page)
         except OSError: s.w=Server(("127.0.0.1",0),Page)
-        s.w.daemon_threads=True; s.host=f"127.0.0.1:{s.w.server_port}"; s.url=f"http://{s.host}/{s.key}/"; threading.Thread(target=s.w.serve_forever,daemon=True).start(); threading.Thread(target=s.run,daemon=True).start(); threading.Thread(target=s.listen,daemon=True).start()
+        s.w.daemon_threads=True; s.host=f"127.0.0.1:{s.w.server_port}"; s.url=f"http://{s.host}/{s.key}/"; threading.Thread(target=s.w.serve_forever,daemon=True).start(); s.runs=threading.Thread(target=s.run,daemon=True); s.runs.start(); threading.Thread(target=s.listen,daemon=True).start()
     def show(s,kind,text,**k):
         with s.wake: s.news.append({"kind":kind,"text":text,**k}); s.wake.notify_all()
         s.tell(text)
-    def hush(s):
+    # ---- listening
+    def hush(s,n):
         """The user begins to speak: nothing more is done until it is clear what they want. A reply of the model that is on its way is thrown away."""
-        s.quiet.clear(); s.heard=time.time()
+        s.open[n]=time.time()
         if s.h.L: s.h.L.ver+=1
+    def speaking(s):
+        for n,t in list(s.open.items()):
+            if time.time()-t>50: s.open.pop(n,None)          # the sentence never came
+        return bool(s.open)
     def listen(s):
         """One sentence after the other, in the order in which they were said."""
         while not s.over.is_set():
-            try: s.hear(s.ears.get(timeout=.5))
-            except queue.Empty: pass
-    def hear(s,wav):
-        t=time.time()
-        try:
-            try: said=words(wav)
-            except Exception: said=words(wav)          # once more: a busy service lets a request hang at times
-        except Exception as e: s.show("error",f"The speech could not be recognised ({type(e).__name__})."); s.quiet.set(); return
-        echo=s.spoken and difflib.SequenceMatcher(None,said.lower(),s.spoken.lower()).ratio()>.8          # its own voice out of the loudspeaker
-        if not re.search(r"\w",said) or echo: s.quiet.set(); return          # a noise: go on as before
-        s.take(said,round(time.time()-t,2))
-    def take(s,said,secs=None):
-        s.last=time.time(); s.show("said",said); s.q.put((said,time.time(),secs)); s.h.stop(); s.quiet.set()
+            try: x=s.ears.get(timeout=.5)
+            except queue.Empty: continue
+            try: s.hear(*x)
+            finally: s.open.pop(x[0],None)
+    def hear(s,n,wav,said):
+        t=time.time(); began=s.open.get(n,t); secs=None
+        if wav is not None:
+            try:
+                try: said=words(wav)
+                except Exception: said=words(wav)          # once more: a busy service lets a request hang at times
+            except Exception as e: s.show("error",f"The speech could not be recognised ({type(e).__name__})."); return
+            secs=round(time.time()-t,2); a,b,c=s.spoke
+            if a and b<=began<=c and same(said.lower(),a): return          # its own voice out of the loudspeaker
+        if not re.search(r"\w",said): return          # a noise: go on as before
+        s.turn+=1; s.show("said",said); s.q.put((s.turn,said,began,t,secs)); s.h.stop()
+    # ---- doing
+    def stale(s,n): return s.turn!=n or s.over.is_set()
     def think(s,L,calls):
         """In place of the hand's own loop: no second look at the end, and still while the user speaks."""
-        lost=0; n=len(L.history)
-        while lost<3 and L.same<4 and len(L.log)<calls and not L.stop and time.time()<L.until and not L.halt and not L.over:
-            if not s.quiet.wait(15): s.quiet.set()          # the sentence never came
-            if L.stop: break
-            x=L.acts; was=page(L.look()); L.began=s.began; L.step()
+        k=s.now; lost=0; n=len(L.history); L.paused=lambda:s.speaking() or s.stale(k); L.began=s.began; s.guard(L)
+        while lost<3 and L.same<4 and len(L.log)<calls and not L.stop and not s.stale(k) and time.time()<L.until and not L.halt and not L.over:
+            if s.speaking(): time.sleep(.03); continue
+            x,v,was=L.acts,L.ver,page(L.look()); L.step()
             for h in L.history[n:]: s.show("step",h)
             n=len(L.history); last=(L.shown[-1][1] if L.shown else "").split()
-            if L.fin or L.acts>x and last and last[-1]=="w" and not L.note and page(L.look())==was: return True          # finished, unless another page came: that one it has not seen yet
-            lost=0 if L.acts>x or not s.quiet.is_set() else lost+1
+            if L.ver==v and (L.fin or L.acts>x and last and last[-1]=="w" and not L.note and page(L.look())==was): return True          # finished, unless another page came: that one it has not seen yet
+            lost=0 if L.acts>x or L.ver!=v else lost+1
+        if s.stale(k): L.stop=True
         return bool(L.over)
-    first=None
+    def guard(s,L):
+        """What is asked about here: more words than usual, buttons without a name, and a yes counts once, for the one button that was meant, on the page as it was."""
+        def risk(hit): return hit["role"] in PRESS and (type(L).risk(L,hit) or bool(SAVES.search(plain(hit["name"]))) or hit["role"] in("push button","button") and not flat(hit["name"]))
+        def asks(hit,r):
+            if not hit or not risk(hit): return False
+            X=[i for i in r.get("items") or [] if i["role"]==hit["role"] and i["name"]==hit["name"]]; near=[flat(i["name"]) for i in r.get("items") or [] if i is not hit and i["role"] in PRESS and i["name"]!=hit["name"] and i.get("web") and abs(sum(i["box"][1::2])-sum(hit["box"][1::2]))<20 and flat(i["name"])]
+            place={"role":hit["role"],"name":flat(hit["name"]),"nth":next((k for k,i in enumerate(X) if i["box"]==hit["box"]),0),"of":len(X),"page":page(r),"form":sorted(map(str,form(r).items()))}
+            if place==s.sure: s.sure=None; return False
+            L.halt=flat(hit["name"]) or "a button without a name"; s.place={**place,"near":near[:2] if len(X)>1 else []}; L.skipped=[]; return True
+        L.risk,L.asks=risk,asks
+    first=None; now=0; place=None
     def began(s):
         if s.first is None: s.first=time.time()
     def job(s,said):
@@ -91,22 +115,31 @@ class Voice:
         return "The user looks at this page and operates it by speaking to you. "+(f"What they said before and what was done:\n{past}\n" if past else "")+f'Now they say: "{said}"\nDo what they ask now, no more. What was not finished before still has to be done, unless they have changed it or taken it back: look at the page for what is missing. Give all commands that are certain in one reply, and w as the last line if they complete it. The words come from speech recognition: a name that sounds alike on the page is the one they mean. If they only want you to stop or to wait, or if it is nothing to do on this page, emit w at once.'
     def run(s):
         while not s.over.is_set():
-            try: said,at,secs=s.q.get(timeout=.5)
+            try: X=[s.q.get(timeout=.5)]
             except queue.Empty: continue
-            while not s.q.empty(): more,at,secs=s.q.get(); said+=" "+more          # said on while this was being worked out
-            try: s.one(said,at,secs)
+            while not s.q.empty(): X.append(s.q.get())          # said on while this was being worked out
+            n,_,_,at,secs=X[-1]; said=" ".join(x[1] for x in X); s.now=n
+            try: s.one(n,said,X[0][2],at,secs)
             except Exception as e: s.show("error",f"{type(e).__name__}: {str(e)[:200]}"); s.log.append({"said":said,"steps":[],"state":"error"})
-    def one(s,said,at,secs):
-        a,s.ask=s.ask,None; s.first=None; allow=[]; goal=s.job(said)
-        if a and agrees(a["button"],said): allow=[a["button"]]; goal=a["goal"]
-        r=s.h.do({"goal":goal,"values":{},"background":s.background,"allow":allow},120,30); new=[x for x in r["steps"] if not (a and allow and x in a["steps"])]
+    def one(s,n,said,began,at,secs):
+        a,s.ask=s.ask,None; s.first=None; s.sure=None; goal=s.job(said); late=a and began<a["shown"]
+        if a and not late and agrees(a["button"],said): goal=a["goal"]; s.sure=a["place"]
+        if s.stale(n): s.ask=a; s.log.append({"said":said,"steps":[],"state":"stopped"}); return          # the user is saying more already
+        r=s.h.do({"goal":goal,"values":{},"background":s.background},120,30); yes=goal==(a or {}).get("goal"); new=r["steps"][len(a["steps"]):] if yes and r["steps"][:len(a["steps"])]==a["steps"] else r["steps"]
         s.log.append({"said":said,"steps":new,"state":r["state"],"title":r.get("title",""),"tokens":r.get("tokens"),"secs to the first command":round(s.first-at,2) if s.first else None,"recognised in":secs,**({"the page said":r["the page said"]} if r.get("the page said") else {})})
-        if r["state"]=="needs your OK": b=re.search(r'"(.+?)"',r["ask"])[1]; s.ask={"button":b,"goal":goal,"steps":r["steps"]}; s.speak("ask",b)
-        elif r["state"] in("stuck","no reaction"): s.speak("stuck","")
-        elif r["state"]=="done": s.speak("done",(r.get("the page said") or [""])[0])
-    def speak(s,kind,text): s.spoken=text; s.show(kind,text)
+        if r["state"]=="needs your OK": b=s.h.L.halt; s.place and s.place.get("near") and s.show("step","next to: "+", ".join(s.place["near"])); s.show("ask",b,near=(s.place or {}).get("near",[])); s.ask={"button":b,"goal":goal,"steps":r["steps"],"place":{k:v for k,v in (s.place or {}).items() if k!="near"},"shown":time.time()}
+        elif s.stale(n): pass
+        elif r["state"] in("stuck","no reaction"): s.show("stuck","")
+        elif r["state"]=="done": s.show("done",(r.get("the page said") or [""])[0])
+    # ---- the end
+    def lost(s): return time.time()-s.sign>s.GONE
     def end(s):
-        s.h.stop(); s.over.set()
+        if s.over.is_set(): return
+        s.over.set(); s.h.stop()
         with s.wake: s.wake.notify_all()
-        threading.Thread(target=s.w.shutdown,daemon=True).start()
-    def result(s): return {"said and done":s.log,**({"still open":f'The button "{s.ask["button"]}" was not pressed: the user has not agreed.'} if s.ask else {})}
+        def shut(): time.sleep(1); s.w.shutdown(); s.w.server_close()          # the page still fetches that it is over
+        threading.Thread(target=shut,daemon=True).start()
+    def result(s):
+        """After the end: waits for the step that is being done, then gives everything back and the hand its own loop."""
+        s.runs.join(15); s.h.__dict__.pop("think",None); left=[x[1] for x in list(s.q.queue)]
+        return {"said and done":s.log,**({"said but not carried out":left} if left else {}),**({"still open":f'The button "{s.ask["button"]}" was not pressed: the user has not agreed.'} if s.ask else {})}

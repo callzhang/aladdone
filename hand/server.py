@@ -144,16 +144,20 @@ async def talk_(url:str="",background:str="",ctx:Context=None)->str:
             if not url: return {"error":"No page is open yet; give a url."}
             begin(url)
         if url: AT[0]=url
-        TALK[0]=v=Voice(H[0],background,said.append); H[0].beside(v.url); return {}
+        if not H[0].live: return {"error":"Talking needs a browser with a window that the user can see; this one works without."}
+        TALK[0]=v=Voice(H[0],background,said.append)
+        try: H[0].beside(v.url)
+        except Exception as e: v.end(); v.result(); TALK[0]=None; return {"error":f"The listening window could not be opened ({type(e).__name__})."}
+        return {}
     if "error" in (r:=await tried(work)): return json.dumps(r,ensure_ascii=False)
     v=TALK[0]; n=0
     try:
         while not v.over.is_set():
             await anyio.sleep(.5)
             if len(said)>n: n=len(said); ctx and await ctx.report_progress(n,message=said[-1][:200])
-            if H[0] and H[0].live and H[0].d.dead: break
-    finally: v.end(); H[0] and H[0].__dict__.pop("think",None); TALK[0]=None
-    return json.dumps(v.result(),ensure_ascii=False)
+            if v.lost() or H[0] and H[0].live and H[0].d.dead: break          # the window or the browser was closed
+    finally: v.end(); r=await anyio.to_thread.run_sync(v.result); TALK[0]=None
+    return json.dumps(r,ensure_ascii=False)
 if __name__=="__main__":
     if sys.argv[1:]==["--version"]:
         from pathlib import Path

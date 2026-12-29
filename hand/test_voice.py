@@ -49,6 +49,45 @@ def tool():
     try:
         time.sleep(3); r,v=anyio.run(go); print("== tool",json.dumps(r,ensure_ascii=False)[:700],"| told",told); assert any("12" in x for l in r["said and done"] for x in l["steps"]) and told and not o.log; assert next(f for f in v["fields"] if f["name"]=="Quantity").get("holds now")=="12",v
     finally: os.killpg(p.pid,15); p.wait(); o.close(); time.sleep(.5); shutil.rmtree(d,ignore_errors=True)
+def logic():
+    """Who wins when things happen at the same moment. Without a model, a microphone or a browser: a make-believe hand with one risky button."""
+    import threading, voice; from types import SimpleNamespace as N; from hand import Loop
+    page_={"items":[{"k":i,"role":"push button","name":n,"box":[100,100*i,200,100*i+30],"web":True} for i,n in enumerate(["Next","Delete","Delete",""],1)],"form":[],"web":[["Orders",1]]}
+    class L_(Loop):
+        def __init__(s,press): s.ver=0; s.acts=0; s.history=[]; s.log=[]; s.shown=[]; s.until=time.time()+20; s.same=0; s.fin=False; s.note=""; s.press_=press; s.trail=[]; s.skipped=None
+        def look(s): return page_
+        def step(s):
+            time.sleep(.2); v=s.ver; time.sleep(.3)          # the page comes to rest, then the model answers
+            if s.ver!=v or s.paused(): return
+            hit=page_["items"][s.press_]
+            if s.asks(hit,page_): return
+            s.acts+=1; P.append(s.press_); s.history.append(f'clicked {hit["name"]}'); s.shown=[(0,"w")]
+    P=[]; which=[1]
+    class H_:
+        L=None; live=True
+        def stop(s):
+            if s.L: s.L.stop=True; s.L.until=0; s.L.ver+=1
+        def do(s,job,*a): L=s.L=L_(which[0]); ok=s.think(L,30); time.sleep(.1); r={"state":"needs your OK" if L.halt else "stopped" if L.stop else "done" if ok else "stuck","steps":L.history}; return r
+    say=lambda v,n,t,began=None:(v.hush(n),began and v.open.update({n:began}),time.sleep(.05),v.ears.put((n,None,t)))
+    def new():
+        P.clear(); which[0]=1; v=Voice(H_()); return v
+    def until(f,t=6):
+        e=time.time()+t
+        while time.time()<e and not f(): time.sleep(.02)
+        return f()
+    old=voice.agrees,voice.words; voice.agrees=lambda b,t:(time.sleep(.5),t.lower().startswith(("yes","ok")))[1]
+    try:
+        v=new(); say(v,"1","delete it"); assert until(lambda:v.ask) and not P; say(v,"2","yes"); assert until(lambda:P==[1]); assert until(lambda:not v.ask and len(v.log)==2); say(v,"3","delete it"); assert until(lambda:v.ask) and P==[1],P; v.end(); v.result()          # a yes counts once
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); which[0]=2; say(v,"2","yes"); assert until(lambda:len(v.log)==2) and not P and v.ask,P; v.end(); v.result()          # and for the button that was meant
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); time.sleep(.2); which[0]=0; say(v,"3","no wait"); time.sleep(2); assert 1 not in P,P; v.end(); v.result()          # taken back while the yes is judged
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); time.sleep(.2); v.end(); v.result(); time.sleep(1); assert not P,P          # ended while the yes is judged
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","yes"); v.hush("3"); time.sleep(2); assert not P,P; v.ears.put(("3",None,"...")); assert until(lambda:P==[1]); v.end(); v.result()          # the next sentence has begun: wait for it; it was a noise: go on
+        v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","ok good",time.time()-5); assert until(lambda:len(v.log)==2) and not P and v.ask,P; v.end(); v.result()          # said before the question
+        v=new(); which[0]=3; say(v,"1","press that"); assert until(lambda:v.ask) and not P; v.end(); v.result()          # a button without a name
+        v=new(); which[0]=0; v.spoke=('shall i press "delete"?',time.time()-1,time.time()+5); v.open["1"]=time.time(); voice.words=lambda w:'Shall I press "Delete"?'; v.ears.put(("1",b"","")); time.sleep(.7); assert not v.log and not P; say(v,"2","next"); assert until(lambda:P==[0]); p=v.w.server_port; v.end(); r=v.result(); time.sleep(1.5); assert len(r["said and done"])==1 and "think" not in v.h.__dict__          # its own voice
+        w=Voice(H_()); assert w.w.server_port==p or p!=voice.PORT; w.end()          # the same address again
+    finally: voice.agrees,voice.words=old
+    print("== logic ok",flush=True)
 def turns(): x=spell([2.5,"Set the quantity to twelve and write a note for the warehouse that they should ring twice.",1.2,"No wait, the quantity is fifteen.",10],24); show("turns",x); assert x[2]["Quantity"]=="15" and "twice" in x[2]["Note for the warehouse"],x[2]
 if __name__=="__main__":
-    for f in sys.argv[1:] or ["fills","turns","agreed","refused","tool"]: globals()[f]()
+    for f in sys.argv[1:] or ["logic","fills","turns","agreed","refused","tool"]: globals()[f]()
