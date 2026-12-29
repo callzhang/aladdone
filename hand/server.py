@@ -29,11 +29,15 @@ def site(url):
     if url!="practice": return url
     if not PRACTICE: from office import Office; PRACTICE.append(Office())
     return PRACTICE[0].url+"#new"
-async def tried(work):
+TALK=[None]; BUSY="The user is working by voice at the moment; wait for the answer of talk, or end it with stop."; WORK=[0]          # one talk at a time, and no other job on the page during it, whichever began first
+async def tried(work,talk=False):
+    if TALK[0] and not talk: return {"error":BUSY}
+    WORK[0]+=1
     try: return await anyio.to_thread.run_sync(work)
     except (NoBrowser,NoApp) as e: return {"error":str(e)}
     except httpx.TransportError as e:
         no=not os.environ.get("LLM_URL"); return {"error":("No model is set up. " if no else f"The model at LLM_URL does not answer ({type(e).__name__}). ")+"Aladdone needs one to press buttons and to carry out tests; filling in the fields of a form (fill_only) works without. What was filled in is still there. The user sets the model address in the settings of the plugin, or as LLM_URL."}
+    finally: WORK[0]-=1
 @M.tool(name="do")
 async def do_(goal:str,values:dict[str,Any]|str={},url:str|None=None,skill:str|None=None,background:str="",limits:str="",expect:list[str]=[],allow:list[str]=[],fill_only:bool|None=None,sources:list[str]=[],corrects:str="",app:str|None=None,press:list[str]=[])->str:
     """Carry out one job on a web page, e.g. fill in and save a form, or go through the steps of a test.
@@ -109,7 +113,7 @@ async def note_(text:str,replaces:list[int]|None=None,everywhere:bool=False)->st
     def work():
         if not H[0]: return {"kept":False,"why":"No page is open. Open the form with `look` first."}
         return H[0].note(text,replaces,everywhere)
-    return json.dumps(await anyio.to_thread.run_sync(work),ensure_ascii=False)
+    return json.dumps(await tried(work),ensure_ascii=False)
 @M.tool(name="skills")
 def skills_()->str:
     """The kinds of jobs Aladdone has done before, with the names of their values. ready: the program does it by itself, without a model. trial: done once, still being checked."""
@@ -127,8 +131,8 @@ def stop_()->str:
 @M.tool(name="close")
 async def close_()->str:
     """Close the browser of Aladdone, or its window in the user's browser with everything that is filled in there and not sent. Not needed at the end of a conversation."""
+    if TALK[0]: return BUSY
     await anyio.to_thread.run_sync(close); AT[0]=None; return "closed"
-TALK=[None]; BUSY="The user is working by voice at the moment; wait for the answer of talk, or end it with stop."
 @M.tool(name="talk")
 async def talk_(url:str="",background:str="",ctx:Context=None)->str:
     """The user wants to operate a web page by speaking, live: a small window listens, each sentence is carried out at once, and speaking again interrupts. Call it only when the user asks for that. It lasts until the user ends it there; then this answers with everything that was said and done, and you go on from there.
@@ -139,6 +143,7 @@ async def talk_(url:str="",background:str="",ctx:Context=None)->str:
     url=site(url) if url else ""
     if url and urlparse(url).scheme not in("http","https"): return "Only http and https addresses."
     if TALK[0]: return json.dumps({"error":BUSY})
+    if WORK[0]: return json.dumps({"error":"Another job is still running on the page; wait for its answer, or end it with stop."})
     said=[]; TALK[0]=mine=[None]          # taken before anything is waited for
     def work():
         gone(); apart(url or None,AT[0])
@@ -154,7 +159,7 @@ async def talk_(url:str="",background:str="",ctx:Context=None)->str:
         return {}
     r={}; n=0
     try:
-        if "error" in (r:=await tried(work)): return json.dumps(r,ensure_ascii=False)
+        if "error" in (r:=await tried(work,True)): return json.dumps(r,ensure_ascii=False)
         v=mine[0]; len(mine)>1 and v.end()          # stopped while it was opening
         while not v.over.is_set():
             await anyio.sleep(.5)

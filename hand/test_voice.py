@@ -34,7 +34,7 @@ def tool():
     import anyio, httpx, re, urllib.request
     from mcp import ClientSession, StdioServerParameters
     from mcp.client.stdio import stdio_client
-    d=tempfile.mkdtemp(prefix="voice-"); o=Office(); f=sound(d,[4,"Set the quantity to twelve.",30])
+    d=tempfile.mkdtemp(prefix="voice-"); o=Office(); f=sound(d,[4,"Set the quantity to twelve.",60])
     p=subprocess.Popen(["xvfb-run","-a","google-chrome",f"--user-data-dir={d}/chrome","--remote-debugging-port=0","--no-first-run","--no-default-browser-check","--password-store=basic","--use-fake-ui-for-media-stream","--use-fake-device-for-media-stream",f"--use-file-for-fake-audio-capture={f}%noloop","about:blank"],stdout=subprocess.DEVNULL,stderr=subprocess.DEVNULL,start_new_session=True)
     told=[]
     async def go():
@@ -44,7 +44,10 @@ def tool():
                 async def progress(a,b,m): told.append(m)
                 async def talk(): out.append((await s.call_tool("talk",{"url":o.url+"#new"},progress_callback=progress)).content[0].text)
                 async with anyio.create_task_group() as g:
-                    g.start_soon(talk); await anyio.sleep(16); await s.call_tool("stop",{})
+                    g.start_soon(talk)
+                    with anyio.move_on_after(50):          # until it is done, however slow the machine is
+                        while not any("12" in (x or "") and x.startswith("set ") for x in told): await anyio.sleep(.3)
+                    await anyio.sleep(1.5); await s.call_tool("stop",{})
                 v=json.loads((await s.call_tool("look",{"url":o.url+"#new"})).content[0].text); return json.loads(out[0]),v
     try:
         time.sleep(3); r,v=anyio.run(go); print("== tool",json.dumps(r,ensure_ascii=False)[:700],"| told",told); assert any("12" in x for l in r["said and done"] for x in l["steps"]) and told and not o.log; assert next(f for f in v["fields"] if f["name"]=="Quantity").get("holds now")=="12",v
@@ -87,6 +90,7 @@ def logic():
         v=new(); say(v,"1","delete it"); until(lambda:v.ask); say(v,"2","ok good",time.time()-5); assert until(lambda:len(v.log)==2) and not P and v.ask,P; v.end(); v.result()          # said before the question
         v=new(); which[0]=3; say(v,"1","press that"); assert until(lambda:v.ask) and not P; v.end(); v.result()          # a button without a name
         v=new(); which[0]=0; v.spoke=('shall i press "delete"?',time.time()-1,time.time()+5); v.open["1"]=time.time(); voice.words=lambda w:'Shall I press "Delete"?'; v.ears.put(("1",b"","")); time.sleep(.7); assert not v.log and not P; say(v,"2","next"); assert until(lambda:P==[0]); p=v.w.server_port; v.end(); r=v.result(); time.sleep(1.5); assert len(r["said and done"])==1 and "think" not in v.h.__dict__          # its own voice
+        v=new(); which[0]=0; voice.words=lambda w:(time.sleep(.5),1/0); v.hush("1"); v.ears.put(("1",b"","")); time.sleep(.2); v.end(); v.result(); H=v.h; n=[]; H.stop=lambda:n.append(1); time.sleep(1.5); assert not n          # not recognised, but only after the end: the next job goes on
         v=new(); which[0]=None; say(v,"1","choose the customer"); assert until(lambda:v.log) and until(lambda:v.news[-1]["kind"]=="nothing") and not any(m["kind"]=="done" for m in v.news),v.news; v.end(); v.result(); time.sleep(1.5)          # not called done if nothing was done
         w=Voice(H_()); assert w.w.server_port==p or p!=voice.PORT; w.end()          # the same address again
     finally: voice.agrees,voice.words=old
@@ -105,11 +109,14 @@ def alone():
         async with anyio.create_task_group() as g:
             out=[]
             async def talk(): out.append(await server.talk_("http://127.0.0.1:1/"))
-            g.start_soon(talk); await anyio.sleep(.1); assert "error" in json.loads(await server.talk_("http://127.0.0.1:1/")) and "error" in json.loads(await server.do_("x",{})) and "error" in json.loads(await server.look_("http://127.0.0.1:1/")); await anyio.sleep(1)
+            g.start_soon(talk); await anyio.sleep(.1); assert "error" in json.loads(await server.talk_("http://127.0.0.1:1/")) and "error" in json.loads(await server.do_("x",{})) and "error" in json.loads(await server.look_("http://127.0.0.1:1/")) and "error" in json.loads(await server.note_("x")) and await server.close_()==server.BUSY and server.H[0] is h; await anyio.sleep(1)
             assert "think" in h.__dict__; server.stop_(); await anyio.sleep(2.5); assert "said and done" in json.loads(out[0]) and "think" not in h.__dict__ and server.TALK[0] is None          # ended
         for wait in(.1,1):          # given up while it opens, and later
             with anyio.move_on_after(wait): await server.talk_("http://127.0.0.1:1/")
             assert "think" not in h.__dict__ and server.TALK[0] is None,wait
+        async with anyio.create_task_group() as g:          # a job that is running already is not disturbed
+            g.start_soon(server.tried,lambda:time.sleep(.6)); await anyio.sleep(.1); assert "error" in json.loads(await server.talk_("http://127.0.0.1:1/")) and "think" not in h.__dict__ and server.TALK[0] is None
+        assert server.WORK[0]==0
     try: anyio.run(go); print("== alone ok",flush=True)
     finally: voice.ready,server.gone,server.apart=old; server.H[0]=None
 def turns(): x=spell([2.5,"Set the quantity to twelve and write a note for the warehouse that they should ring twice.",1.2,"No wait, the quantity is fifteen.",10],24); show("turns",x); assert x[2]["Quantity"]=="15" and "twice" in x[2]["Note for the warehouse"],x[2]

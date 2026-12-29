@@ -78,10 +78,12 @@ class Voice:
             try:
                 try: said=words(wav)
                 except Exception: said=words(wav)          # once more: a busy service lets a request hang at times
-            except Exception as e: s.turn+=1; s.h.stop(); s.show("unheard",f"The speech could not be recognised ({type(e).__name__}). What was being done is stopped.",ask=bool(s.ask)); return          # it may have been a no
+            except Exception as e:
+                if s.over.is_set(): return          # the hand may be at another job by now
+                s.turn+=1; s.h.stop(); s.show("unheard",f"The speech could not be recognised ({type(e).__name__}). What was being done is stopped.",ask=bool(s.ask)); return          # it may have been a no
             secs=round(time.time()-t,2); a,b,c=s.spoke
             if a and b<=began<=c and same(said.lower(),a): return          # its own voice out of the loudspeaker
-        if not re.search(r"\w",said): return          # a noise: go on as before
+        if s.over.is_set() or not re.search(r"\w",said): return          # a noise: go on as before
         s.turn+=1; s.show("said",said); s.q.put((s.turn,said,began,t,secs)); s.h.stop()
     # ---- doing
     def stale(s,n): return s.turn!=n or s.over.is_set()
