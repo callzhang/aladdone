@@ -6,12 +6,11 @@
 # Everything goes to ~/.local/share/aladdone-app. Run it again to update or repair.
 set -eu
 VERSION=0.2.0
-case "$(uname -s)-$(uname -m)" in          # with each release: the SHA-256 of its programs
- Darwin-arm64) SUM=f298158b4d1e09fe0bcae25c92501f15808c831a4bb50b28897a849b9bf03d14; MB=25;;
- Darwin-x86_64) SUM=c77163fe2ddf5dd3d5287f7d7573a712735006eb222095076fd13b3ed1baa9da; MB=27;;
- Linux-x86_64) SUM=daaa527e71b0f227d03e2fee890a1a07864bbfbcd5c0d85715de66d1719d31f8; MB=53;;
- *) echo "Aladdone has no program for $(uname -s) $(uname -m)." >&2; exit 1;;
-esac
+SUMS="Darwin-arm64 f298158b4d1e09fe0bcae25c92501f15808c831a4bb50b28897a849b9bf03d14 25
+Darwin-x86_64 c77163fe2ddf5dd3d5287f7d7573a712735006eb222095076fd13b3ed1baa9da 27
+Linux-x86_64 daaa527e71b0f227d03e2fee890a1a07864bbfbcd5c0d85715de66d1719d31f8 53"          # with each release: the SHA-256 of its programs, and MB
+OURS=$(echo "$SUMS" | grep "^$(uname -s)-$(uname -m) ") || { echo "Aladdone has no program for $(uname -s) $(uname -m)." >&2; exit 1; }
+SUM=$(echo "$OURS" | cut -d' ' -f2); MB=$(echo "$OURS" | cut -d' ' -f3)
 FILE="aladdone-$(uname -s)-$(uname -m)"; FROM="${ALADDONE_FROM:-https://github.com/callzhang/aladdone/releases/download/v$VERSION}"
 APP="$HOME/.local/share/aladdone-app"; P="$APP/aladdone"
 WHAT="Not installed"; fail(){ echo "$WHAT: $*" >&2; exit 1; }
@@ -45,10 +44,36 @@ J
 cat > "$APP/plugin/.claude-plugin/plugin.json" <<J
 {"name":"aladdone","version":"$VERSION","description":"Fills in web forms, works through web pages and tests web apps in your own browser, and learns from repeats and corrections.",
 "author":{"name":"The Aladdone authors","url":"https://github.com/callzhang/aladdone"},"homepage":"https://github.com/callzhang/aladdone","license":"Apache-2.0",
-"mcpServers":{"aladdone":{"command":"$P","args":[],"env":{"LLM_URL":"\${user_config.llm_url}","LLM_MODEL":"\${user_config.llm_model}","LLM_API_KEY":"\${user_config.llm_key}"}}},
+"mcpServers":{"aladdone":{"command":"/bin/sh","args":["\${CLAUDE_PLUGIN_ROOT}/start.sh"],"env":{"LLM_URL":"\${user_config.llm_url}","LLM_MODEL":"\${user_config.llm_model}","LLM_API_KEY":"\${user_config.llm_key}"}}},
 "userConfig":{"llm_url":{"type":"string","title":"Model address","description":"Only for pressing buttons and testing; filling in forms works without. An OpenAI-compatible address of a model that sees pictures, ending in /v1.","required":false,"default":""},
 "llm_model":{"type":"string","title":"Model name","description":"The name of that model.","required":false,"default":""},
 "llm_key":{"type":"string","title":"Model key","description":"The key of that address, if it needs one.","required":false,"default":"","sensitive":true}}}
+J
+cat > "$APP/plugin/start.sh" <<J
+#!/bin/sh
+# Starts Aladdone. The Claude app copies this plugin to the computer a conversation runs on; if the program is not there yet, it is downloaded first.
+set -eu
+VERSION=$VERSION; FROM="$FROM"
+SUMS="$SUMS"
+J
+cat >> "$APP/plugin/start.sh" <<'J'
+S="$(uname -s)-$(uname -m)"; APP="$HOME/.local/share/aladdone-app"; P="$APP/aladdone"; PART="$P.$VERSION.part"; BUSY="$APP/downloading"
+SUM=$(echo "$SUMS" | grep "^$S " | cut -d' ' -f2); [ -n "$SUM" ] || { echo "Aladdone has no program for $S." >&2; exit 1; }
+right(){ [ -f "$1" ] && [ "$(if command -v sha256sum >/dev/null; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d' ' -f1)" = "$SUM" ]; }
+if [ "${1:-}" = --download ]; then          # goes on when the conversation that started it gives up waiting; one at a time
+  trap '' INT TERM HUP
+  until ln -s $$ "$BUSY" 2>/dev/null; do if kill -0 "$(readlink "$BUSY")" 2>/dev/null; then sleep 1; else rm -f "$BUSY"; fi; done
+  if ! right "$P"; then
+    right "$PART" || curl -fsSL --retry 3 --connect-timeout 20 --speed-limit 1000 --speed-time 60 -C - -o "$PART" "$FROM/aladdone-$S" || { rm -f "$BUSY"; exit 1; }
+    if right "$PART"; then chmod +x "$PART"; mv -f "$PART" "$P"; else rm -f "$PART"; fi
+  fi
+  rm -f "$BUSY"; exit 0
+fi
+if ! right "$P"; then
+  echo "Downloading Aladdone $VERSION for this computer" >&2; mkdir -p "$APP"; sh "$0" --download >&2 & wait $! || true
+  right "$P" || { echo "The download of Aladdone did not work; it goes on the next time." >&2; exit 1; }
+fi
+exec "$P" "$@"
 J
 quiet(){ O=$("$@" 2>&1 </dev/null) || { echo "$O" >&2; fail "Claude Code refused: $*"; }; }
 if claude plugin marketplace list 2>/dev/null </dev/null | grep -q "callzhang/aladdone"; then          # installed from GitHub before

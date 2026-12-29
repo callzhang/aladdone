@@ -38,6 +38,9 @@ jobs:
       - name: What was installed fills in the practice form
         run: P="$HOME/.local/share/aladdone-app/aladdone"; "$P" --version; python pack/check.py "$P"
         timeout-minutes: 4
+      - name: The same plugin on a computer it was not installed on
+        run: python pack/elsewhere.py "$HOME/.local/share/aladdone-app/plugin"
+        timeout-minutes: 4
       - name: Again, as an update
         run: curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh && python look.py
         timeout-minutes: 3
