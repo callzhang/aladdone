@@ -41,3 +41,9 @@ jobs:
       - name: Again, as an update
         run: curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh && python look.py
         timeout-minutes: 3
+      - name: With Mac apps
+        if: runner.os == 'macOS'
+        run: |
+          curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --desktop
+          codesign --verify --deep --strict /Applications/CuaDriver.app && ls ~/.local/share/aladdone-app && python look.py
+        timeout-minutes: 4
