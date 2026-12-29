@@ -2,7 +2,7 @@
 
 # Aladdone
 
-**让 AI 助手替你在网页上做事，同样的事做得越多越省。**
+**让 AI 助手替你在网页和 Mac 软件里填表、办重复的事，做得越多越省。**
 
 [![许可证](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
@@ -13,7 +13,7 @@
 
 </div>
 
-Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Code）替你完成网页上的重复工作：填表单、按步骤操作页面、测试网页应用。它记得事情怎么做，会从你的纠正中学习，遇到不能撤销的操作会先停下。
+Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Code）替你完成重复工作：在网页和 Mac 软件里填表单、按步骤操作页面、测试网页应用。它记得事情怎么做，会从你的纠正中学习，遇到不能撤销的操作会先停下。
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/curve-zh-dark.svg"><img alt="连填十次，每张表用的 token：Aladdone 降到零，Playwright MCP 没有下降" src="docs/img/curve-zh-light.svg"></picture>
 
@@ -24,6 +24,7 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 | 工作 | 你怎么说 | 你会得到什么 |
 |---|---|---|
 | **填表单** | “把新团队的采购申请填好，先别提交。” | 每个值都从页面读回核对，并列出还空着的栏位 |
+| **在 Mac 软件里填写**（可选） | “把这家供应商填进库存软件打开的窗口里，保存前先问我。” | 每个值都从窗口读回核对，停在“保存”之前 |
 | **按步骤操作页面** | “新建这张订单，告诉我订单号。” | 按了哪些按钮、页面现在显示什么 |
 | **测试网页应用** | “新建一张 12 把椅子的加急订单，检查总价是不是 1683.00 欧元。” | 该出现的文字有没有出现；出错时分清是网页的问题，还是它自己填错 |
 
@@ -33,8 +34,9 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 - **从纠正中学。** 说一句“送货要求填错栏了”，它就记住了。不用逐步审批，也不用先录制。
 - **就在你现有的对话里用。** 助手掌握背景、查找数据，Aladdone 负责输入和点击。只要客户端支持 MCP，用什么模型都行。
 - **用你自己的浏览器。** 在你的默认浏览器里单独开一个窗口做事，沿用你已有的登录，不碰其他标签页。填表期间不会往服务器存任何东西。
-- **逐栏核对。** 每一栏填完都从页面上读回来检查。
-- **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。
+- **也能操作 Mac 软件。** 安装时加上 `--desktop`，它也能在浏览器以外的软件里填写和按按钮，底层用的是开源的 [Cua Driver](https://github.com/trycua/cua)。它读的是窗口里的控件，不会给你的屏幕截图。
+- **逐栏核对。** 每一栏填完都读回来检查。
+- **默认安全。** 提交、发送、付款、删除这类按钮，没有点名允许就不按。在 Mac 软件里更严：除了“下一步”“搜索”这类明显无害的按钮，按之前都会先问你。
 - **记忆留在本机。** 只有三个能直接打开看的文本文件，存的是栏位名称和你说的规则，不存填进去的值。
 
 ![填写练习订单](docs/demo.gif)
@@ -43,7 +45,7 @@ Aladdone 是一个 MCP 服务，让你正在用的 AI 助手（例如 Claude Cod
 
 ## 快速开始
 
-需要 macOS 或 Linux、[Claude Code](https://claude.com/claude-code)，以及 Chrome 144 或更新版本。其余的都在安装包里，不用装 Python，也不用另外设置。
+需要 macOS 或 Linux、[Claude Code](https://claude.com/claude-code)，以及 Chrome 144 或更新版本。不用装 Python，也不用另外设置。
 
 **1. 安装**
 
@@ -52,6 +54,12 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 ```
 
 它会下载适合你系统的程序（25 到 53 MB，有进度条），并登记到 Claude Code。中途断了就再运行一次，会接着下载。更新也用这条命令。
+
+如果还想让它操作 Mac 软件（macOS 14 或更新），加上 `--desktop`。这样会再下载 63 MB，把 Cua Driver 装进“应用程序”文件夹：
+
+```bash
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --desktop
+```
 
 **2. 试一下。** 重新启动 Claude Code，说：
 
@@ -63,7 +71,13 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 每个新对话 Chrome 都会再问一次。**这个许可针对整个浏览器**；Aladdone 只用自己的窗口，但不用时请把它关掉。Aladdone 要和浏览器在同一台电脑上运行。
 
-填表不需要模型；按按钮和做测试需要，见[配置](#配置)。
+**4. 只有操作 Mac 软件才需要：打开一个开关，只需一次。** 打开一个带表单的软件，例如在“通讯录”里新建一张名片，然后说：
+
+> 用 aladdone 填一下“通讯录”里打开的名片：Ada Elmstead，Leeds。先别保存。
+
+macOS 会打开那个开关所在的页面：在“辅助功能”里打开“CuaDriver”，再让助手继续。不需要屏幕录制权限。**打开后，Cua Driver 可以操作你账户下的所有软件**；不用时请关掉。
+
+填表不需要模型，在 Mac 软件里按按钮也不需要；按步骤操作网页和做测试需要，见[配置](#配置)。
 
 <details>
 <summary>其他 MCP 客户端、从源码运行、没有桌面的服务器</summary>
@@ -79,6 +93,8 @@ git clone https://github.com/callzhang/aladdone.git && cd aladdone
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 claude mcp add --scope user aladdone -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
 ```
+
+**Cua Driver** 是一个独立的软件，MIT 许可。你自己装过的话，安装程序不会动它；用 `--desktop` 装的，再运行同一条命令会一起更新，它向开发方发送使用统计的功能也已关掉。不想要了，删除 `/Applications/CuaDriver.app` 即可。
 
 **在没有桌面的 Linux 服务器上**，或设了 `ALADDONE_BROWSER=private` 时，它会启动一个没有登录的全新浏览器。这种方式只能从源码运行，需要先安装：
 
@@ -105,8 +121,8 @@ sudo apt install xvfb openbox dbus at-spi2-core libglib2.0-bin python3-gi gir1.2
 
 | 工具 | 做什么 | 主要参数 |
 |---|---|---|
-| `look` | 打开表单，列出栏位、选项、必填项、当前内容和你以前说的规则；不填任何东西 | `url` |
-| `do` | 在页面上完成一件事：填表、按步骤操作或做测试 | `goal` 目标，`values` 数据，`url` 网址；`expect` 应该出现的文字；`allow` 允许按的、不能撤销的按钮；`corrects` 表示这是你的纠正 |
+| `look` | 打开表单，列出栏位、选项、必填项、当前内容、按钮（Mac 软件）和你以前说的规则；不填任何东西 | `url`；Mac 软件用 `app` |
+| `do` | 完成一件事：填表、按步骤操作或做测试 | `goal` 目标，`values` 数据，`url` 网址；Mac 软件用 `app` 指定软件，`press` 指定要按的按钮；`expect` 应该出现的文字；`allow` 允许按的、不能撤销的按钮；`corrects` 表示这是你的纠正 |
 | `note` | 记下、替换或忘掉你说的规则 | `text`，`replaces` |
 | `skills` | 列出学会的工作 | |
 | `confirm` | 确认学会的做法是对的，或者忘掉它 | `skill`，`good` |
@@ -189,7 +205,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 | | 在现有对话里用 | 边用边学 | 从纠正中学 | 重复时不用模型 | 提交前停下 | 桌面程序 | 系统 |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | ❌ | macOS、Linux |
+| **Aladdone** | ✅ | ✅ 按栏位 | ✅ | ✅ | ✅ | macOS，通过 Cua Driver | macOS、Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | 全部 |
 | Munim | ✅ | – | – | ✅ 要先录制 | 按网站设置 | ✅ | 全部 |
 | Cua Driver | ✅ | – | – | – | – | ✅ | 全部 |
@@ -202,7 +218,8 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 ## 限制
 
-- 只支持网页，在 macOS 15（Apple 芯片和 Intel）和 Linux 的 Chrome 上测过。同内核的其他浏览器没测过，Windows 还不支持。“实测”一节的数据都是在 Linux 上跑的。
+- 网页：在 macOS 15（Apple 芯片和 Intel）和 Linux 的 Chrome 上测过。同内核的其他浏览器没测过，Windows 还不支持。“实测”一节的数据都是在 Linux 上跑的。
+- Mac 软件：在 macOS 15（Apple 芯片和 Intel）上用练习表和“通讯录”的栏位测过，还没有用业务软件测过。日期栏读不回来，留给你填。有些按钮从外部按不了，例如“通讯录”的“完成”。很多软件输入后立刻保存，所以“填表期间不保存”只对网页成立。它看到的是软件给栏位起的名字，有些不够清楚。
 - 用你自己的浏览器时，看不到网页里嵌入的、来自其他网站的框架。网页弹出“确定删除吗？”这类问题时，一律回答“否”并告诉你。
 - “填表期间不保存”是按请求的名称判断的，只管它自己的窗口，到这件事做完为止。通过 WebSocket 等其他通道保存的网页不在此列。
 - 程序能确认值填进了哪一栏，不能确认值本身对不对。**提交前请看一眼。**
@@ -213,6 +230,7 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 
 - [x] 使用你自己的登录，填表期间不保存任何东西
 - [x] 支持 macOS，做成不用另装东西的安装包
+- [x] 可选支持 Mac 软件
 - [ ] 支持 Windows
 - [ ] 在真实的内部系统上试用
 

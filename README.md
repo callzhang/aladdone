@@ -2,7 +2,7 @@
 
 # Aladdone
 
-**Web tasks for AI agents that get cheaper every time you repeat them.**
+**Forms and routine work for AI agents, on web pages and in Mac apps, cheaper with every repeat.**
 
 [![License](https://img.shields.io/badge/license-Apache_2.0-blue)](LICENSE)
 [![Python](https://img.shields.io/badge/python-3.12_%7C_3.13-blue)](requirements.txt)
@@ -13,7 +13,7 @@
 
 </div>
 
-Aladdone is an MCP server that lets the AI assistant you already use, such as Claude Code, get repetitive work done on web pages: fill in forms, click through multi-step jobs, and test web apps. It remembers how a job is done, learns from your corrections, and stops before anything that cannot be undone.
+Aladdone is an MCP server that lets the AI assistant you already use, such as Claude Code, get repetitive work done: fill in forms on web pages and in Mac apps, click through multi-step jobs, and test web apps. It remembers how a job is done, learns from your corrections, and stops before anything that cannot be undone.
 
 <picture><source media="(prefers-color-scheme: dark)" srcset="docs/img/curve-en-dark.svg"><img alt="Tokens per form over ten repeats: Aladdone falls to zero, Playwright MCP does not fall" src="docs/img/curve-en-light.svg"></picture>
 
@@ -24,6 +24,7 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 | job | what you say | what you get back |
 |---|---|---|
 | **Fill in a form** | "Fill in the purchase request for the new team. Do not send it." | every value read back from the page, and the fields still empty |
+| **Fill in a Mac app** (optional) | "Put this supplier into the open window of the stock program. Ask me before you save." | every value read back from the window, and a stop before "Save" |
 | **Work through pages** | "Create this order and tell me its number." | what was pressed, what the page shows now |
 | **Test a web app** | "Create an express order for 12 office chairs and check that the total is 1683.00 EUR." | whether the expected text is there, and whether a failure is the page's fault or its own |
 
@@ -33,8 +34,9 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 - **Learns from corrections.** Say "the delivery instructions are in the wrong field" and it remembers. No approval dialogs, no recording step.
 - **Works inside your conversation.** Your assistant keeps the context and finds the data; Aladdone does the typing and clicking. Any model behind an MCP client will do.
 - **Uses your own browser.** It works in a separate window of your default browser, with the logins you already have, and touches no other tab. While a form is filled in, nothing is saved on the server.
-- **Verifies every value.** Each field is read back from the page after it is filled in.
-- **Safe by default.** Submit, send, pay and delete buttons are pressed only if you name them.
+- **Works in Mac apps too.** With `--desktop` it also fills in and presses buttons in programs outside the browser, through the open-source [Cua Driver](https://github.com/trycua/cua). It reads the controls of the window and takes no pictures of your screen.
+- **Verifies every value.** Each field is read back after it is filled in.
+- **Safe by default.** Submit, send, pay and delete buttons are pressed only if you name them. In Mac apps it asks before every button that is not plainly harmless, such as "Next" or "Search".
 - **Private memory.** Three readable text files on your machine, with field names and your rules, not the values you enter.
 
 ![Filling in a practice order form](docs/demo.gif)
@@ -43,7 +45,7 @@ Aladdone is an MCP server that lets the AI assistant you already use, such as Cl
 
 ## Quick start
 
-You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrome 144 or newer. Everything else is in the package; no Python, no setup.
+You need macOS or Linux, [Claude Code](https://claude.com/claude-code) and Chrome 144 or newer. No Python, no setup.
 
 **1. Install**
 
@@ -52,6 +54,12 @@ curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/instal
 ```
 
 It downloads the program for your system (25 to 53 MB, with a progress bar) and registers it with Claude Code. Stopped halfway? Run it again, it goes on from there. The same command updates.
+
+To work in Mac apps as well (macOS 14 or newer), add `--desktop`. That also puts Cua Driver into your Applications folder, another 63 MB:
+
+```bash
+curl -fsSL https://github.com/callzhang/aladdone/releases/latest/download/install.sh | sh -s -- --desktop
+```
 
 **2. Try it.** Start Claude Code anew and say:
 
@@ -63,7 +71,13 @@ A window opens, the form is filled in and left there for you to check. The pract
 
 Chrome asks again in each new conversation. **Its permission covers the whole browser**; Aladdone keeps to its own window, but switch it off again when you do not need it. Aladdone has to run on the computer the browser is on.
 
-Filling in forms needs no model. Pressing buttons and testing do: see [Configuration](#configuration).
+**4. Only for Mac apps: one switch, once.** Open a program with a form, for example Contacts with a new card, and say:
+
+> Use aladdone to fill in the open card in Contacts: Ada Elmstead, Leeds. Do not save it.
+
+macOS then opens the page with the switch: turn on "CuaDriver" under Accessibility and tell your assistant to go on. It needs no permission to record the screen. **This switch lets Cua Driver operate every program of your account**; turn it off again when you do not need it.
+
+Filling in needs no model, nor does pressing buttons in Mac apps. Working through web pages and testing do: see [Configuration](#configuration).
 
 <details>
 <summary>Other MCP clients, from source, servers without a desktop</summary>
@@ -79,6 +93,8 @@ git clone https://github.com/callzhang/aladdone.git && cd aladdone
 python3 -m venv .venv && .venv/bin/pip install -r requirements.txt
 claude mcp add --scope user aladdone -- "$PWD/.venv/bin/python" "$PWD/hand/server.py"
 ```
+
+**Cua Driver** is a separate program under the MIT licence. One that you installed yourself is left as it is; the one that comes with `--desktop` is kept up to date by the same command, and its usage counts to its makers are switched off. To remove it, delete `/Applications/CuaDriver.app`.
 
 **On a Linux server without a desktop**, or with `ALADDONE_BROWSER=private`, it starts a fresh browser without logins. That runs from source only and needs:
 
@@ -105,8 +121,8 @@ You do not call the tools yourself. Say what you want; your assistant picks the 
 
 | tool | what it does | main inputs |
 |---|---|---|
-| `look` | opens a form and lists its fields, choices, required fields, current values and your earlier rules; enters nothing | `url` |
-| `do` | carries out one job on a page: fill in a form, go through steps, run a test | `goal`, `values`, `url`; `expect` for texts that must appear; `allow` for buttons that cannot be undone; `corrects` for a correction by you |
+| `look` | opens a form and lists its fields, choices, required fields, current values, buttons (Mac apps) and your earlier rules; enters nothing | `url`, or `app` for a Mac app |
+| `do` | carries out one job: fill in a form, go through steps, run a test | `goal`, `values`, `url`; `app` and `press` for a Mac app and its buttons; `expect` for texts that must appear; `allow` for buttons that cannot be undone; `corrects` for a correction by you |
 | `note` | keeps, replaces or forgets a rule you stated | `text`, `replaces` |
 | `skills` | lists the jobs it has learned | |
 | `confirm` | marks a learned job as right, or forgets it | `skill`, `good` |
@@ -189,7 +205,7 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 | | works in your conversation | learns while in use | learns from corrections | repeats without a model | stops before submit | desktop apps | systems |
 |---|---|---|---|---|---|---|---|
-| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | ❌ | macOS, Linux |
+| **Aladdone** | ✅ | ✅ per field | ✅ | ✅ | ✅ | macOS, through Cua Driver | macOS, Linux |
 | Playwright MCP | ✅ | ❌ | ❌ | ❌ | ❌ | ❌ | all |
 | Munim | ✅ | – | – | ✅ after recording | per site | ✅ | all |
 | Cua Driver | ✅ | – | – | – | – | ✅ | all |
@@ -202,7 +218,8 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 ## Limitations
 
-- Web pages only, in Chrome on macOS 15 (Apple and Intel chips) and Linux. Other browsers built on Chrome are untested; Windows is not supported. The jobs under Benchmarks were run on Linux.
+- Web pages: in Chrome on macOS 15 (Apple and Intel chips) and Linux. Other browsers built on Chrome are untested; Windows is not supported. The jobs under Benchmarks were run on Linux.
+- Mac apps: tried on macOS 15 (Apple and Intel chips) with a practice form and the fields of Contacts, not yet with business software. Date fields cannot be read back and are left to you. Some buttons, such as "Done" in Contacts, cannot be pressed from outside. Many programs keep what is typed at once, so "nothing is saved while filling in" holds for web pages only. What it sees are the names the program gives its fields; some are unclear.
 - In your own browser it cannot see into frames that come from another site. A question of the page such as "Really delete?" is answered with no and reported to you.
 - "Nothing is saved while filling in" goes by the names of the requests and covers its own window until the job is done. Pages that save over other channels, such as WebSocket, are not covered.
 - The program knows that a value is in a field, not that it is true. **Look the form over before you submit it.**
@@ -213,6 +230,7 @@ Small samples on invented forms and pages, on a busy machine. Playwright MCP is 
 
 - [x] Use your own logins, with nothing saved while a form is filled in
 - [x] macOS, and a package that needs nothing else
+- [x] Mac apps, as an option
 - [ ] Windows
 - [ ] Trials on real internal systems
 

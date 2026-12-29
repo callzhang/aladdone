@@ -140,7 +140,8 @@ Most of this difference is there from the first form on, because one call fills 
 
 - **A mistake nobody notices is learned like a success.** The program verifies that a value is in a field, not that it is true.
 - Forms, files and user are invented, by the authors of the system; a series has ten forms and there are three series per condition. One local model and one Claude model were tried.
-- Web pages only, tested on Linux and, without the model, on macOS, and only controls that can be told from the page's structure. All experiments above ran in the private browser; a shorter run in an ordinary open Chrome is in [experiments.md](experiments.md).
+- All experiments are on web pages. Mac apps use the same memory and the same check of every value, but not the model: Cua Driver reports the controls of a window, Aladdone enters the values, reads them back and presses only what it is told to. That was tried with a practice form and Contacts, no numbers were taken.
+- Web pages were tested on Linux and, without the model, on macOS, and only controls that can be told from the page's structure. All experiments above ran in the private browser; a shorter run in an ordinary open Chrome is in [experiments.md](experiments.md).
 - The check for irreversible actions goes by words. A button with only a picture is not recognised.
 - It is not a general desktop agent: on 60 unseen desktop tasks its control loop solved 48%, OSWorld's Qwen agent 72% ([details](experiments.md#results)). Whether practice closes that gap was not measured.
 
